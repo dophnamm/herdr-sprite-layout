@@ -323,7 +323,10 @@ export default class History extends View {
   }
 
   header(t, children) {
-    return h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border).children(children);
+    const bare = props()?.bare === true;
+    return h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
+      .when(bare, el => el.text_size(12.5))
+      .when(!bare, el => el.border_b(1).border_color(t.border)).children(children);
   }
 
   sessionRow(s, here, t) {
@@ -363,7 +366,7 @@ export default class History extends View {
       : this.query ? "No matching sessions" : here ? "No sessions in this folder. Choose All to browse this host." : "No sessions";
     return v_flex().size_full().min_h(0)
       .child(this.header(t, [
-        div().font_semibold().child("History"),
+        (props()?.bare === true ? div().font_medium() : div().font_semibold()).child("History"),
         div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${list.length}`),
         div().flex_1(),
         ...(this.cwd ? [this.chip("scope-here", "This folder", here, t, (_e, cx) => { this.scope = "here"; cx.notify(); })] : []),
@@ -527,7 +530,8 @@ export default class History extends View {
       this.menuSession = null;
       cx.timer.after(0, cx => this.requestDelete(session, cx));
     }
-    return v_flex().id("history").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border)
+    return v_flex().id("history").size_full().min_h(0).overflow_hidden()
+      .when(props()?.bare !== true, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key !== "escape") return;

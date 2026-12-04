@@ -1,20 +1,44 @@
 # herdr-sprite-layout
 
-Personal Herdr layout: Herdr's `main` layout with pixel sprites for spaces in the sidebar and the History panel.
+Personal Herdr layout. It keeps the look of Herdr's own `main` layout (Herdr 0.1.20) and changes three things:
+
+- Each space in the sidebar shows an 8×8 pixel sprite in its color instead of the color dot. Option-click a sprite to step to the next one.
+- The tab bar always shows **Files**, **Changes** and **History** buttons on the right.
+- The right panel has a **History** tab (past Claude / Codex sessions, with Resume), drawn flat like Files and Changes.
+
+The layout uses the `vscode-dark-plus` theme from `themes/`.
 
 ## Contents
 
-- `layouts/main-sprites.json`: clone of Herdr `main`; the spaces block uses `pixel-spaces`, and the right panel stack adds `history-tools`.
-- `mods/pixel-spaces/`: space sprites and Option-click cycling. Derived from Herdr's `spaces` mod and from [pilmokim/herdr-pixel-spaces](https://github.com/pilmokim/herdr-pixel-spaces) (Apache-2.0, see `LICENSE`).
-- `mods/pixel-picker/`: sprites in the Go to picker. Derived from Herdr's `picker` mod and from [pilmokim/herdr-pixel-spaces](https://github.com/pilmokim/herdr-pixel-spaces) (Apache-2.0, see `LICENSE`).
-- `mods/history-tools/`: History panel, derived from [jmcarry/pixel-sessions](https://github.com/jmcarry/pixel-sessions). That upstream repository does not declare a license for this component, so no license is granted here beyond what its author provides. Contact the upstream author before redistributing.
+| Path | What it is |
+| --- | --- |
+| `layouts/main-sprites.json` | Herdr `main` 0.1.20, cloned. The `spaces` block uses `sheet-side-pixel`, the `tabs` block uses `sheet-tabs-pixel`, the `panel-body` stack adds `history`, and the root sets `theme: vscode-dark-plus`. |
+| `mods/sheet-side-pixel/` | Herdr's `sheet-side` mod (0.1.20) with sprites in place of the space color dot, in the open list and the folded rail. Sprites are kept per space in shared `space.sprites`. |
+| `mods/sheet-tabs-pixel/` | Herdr's `sheet-tabs` mod (0.1.20) with a History button, and Files / Changes / History shown whenever the layout has those panels. |
+| `mods/history-tools/` | History panel. With `props: { bare: true }` it draws flat, like Herdr's Files panel. Needs `python3`. |
+| `themes/vscode-dark-plus.json` | The color theme. |
+| `install.sh` | Copies the mods, layout and theme into `~/.config/herdr-app` (or `$HERDR_APP_HOME`) and runs `herdr-app check` on each mod. |
 
-## Install
+## Install or update
 
 ```sh
-cp -R mods/pixel-spaces mods/pixel-picker mods/history-tools ~/.config/herdr-app/mods/
-cp layouts/main-sprites.json ~/.config/herdr-app/layouts/
+./install.sh
 herdr-app do layout.switch '{"name":"main-sprites"}'
 ```
 
-The History panel reads local Claude and Codex transcripts. Do not publish transcript data or indexes.
+Run `./install.sh` again after pulling changes. It replaces only the folders and files this repo holds. `ctrl-shift-l` switches to another layout.
+
+## After a Herdr update
+
+`sheet-side-pixel` and `sheet-tabs-pixel` are clones of Herdr 0.1.20 and do not follow Herdr's updates. To catch up, clone the new shipped mods (`herdr-app do mod.clone '{"name":"sheet-side","as":"sheet-side-pixel"}'` after removing the old folder) and reapply the small changes:
+
+- `sheet-side-pixel/spaces.js`: import from `./sprites.js`, `spriteMark()` in `row()` and `compact()`, sprite assignment in `rows()`.
+- `sheet-tabs-pixel/main.js`: the `enabled` list, the panel widths, and the History button.
+
+## Sources and licenses
+
+- `sheet-side-pixel` and `sheet-tabs-pixel` are derived from Herdr's shipped `sheet-side` and `sheet-tabs` mods.
+- `sprites.js` and the sprite drawings come from [pilmokim/herdr-pixel-spaces](https://github.com/pilmokim/herdr-pixel-spaces), Apache-2.0 (see `LICENSE`).
+- `history-tools` comes from [jmcarry/pixel-sessions](https://github.com/jmcarry/pixel-sessions). That repository does not declare a license for it, so ask its author before sharing this repo publicly.
+
+The History panel reads local Claude and Codex transcripts at runtime. Never commit transcripts or indexes here.
