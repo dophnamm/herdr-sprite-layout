@@ -17,7 +17,9 @@ The layout uses the `vscode-dark-plus` theme from `themes/`.
 | `mods/sheet-tabs-pixel/` | Herdr's `sheet-tabs` mod (0.1.20) with a History button, and Files / Changes / History shown whenever the layout has those panels. |
 | `mods/history-tools/` | History panel. With `props: { bare: true }` it draws flat, like Herdr's Files panel. Needs `python3`. |
 | `themes/vscode-dark-plus.json` | The color theme. |
-| `install.sh` | Copies the mods, layout and theme into `~/.config/herdr-app` (or `$HERDR_APP_HOME`) and runs `herdr-app check` on each mod. |
+| `pixel-icons/` | Pixel Claude and Codex program icons, shown on tabs, pane headers and the Agents list. |
+| `programs.json` | Points `claude` and `codex` at `pixel-icons/`. `install.sh` merges these entries into your `programs.json` and keeps the rest. |
+| `install.sh` | Copies the mods, layout, theme and pixel icons into `~/.config/herdr-app` (or `$HERDR_APP_HOME`) and runs `herdr-app check` on each mod. |
 
 ## Install or update
 
@@ -38,7 +40,7 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 ## Sources and licenses
 
 - `sheet-side-pixel` and `sheet-tabs-pixel` are derived from Herdr's shipped `sheet-side` and `sheet-tabs` mods.
-- `sprites.js` and the sprite drawings come from [pilmokim/herdr-pixel-spaces](https://github.com/pilmokim/herdr-pixel-spaces), Apache-2.0 (see `LICENSE`).
+- `sprites.js`, the sprite drawings and `pixel-icons/` come from [pilmokim/herdr-pixel-spaces](https://github.com/pilmokim/herdr-pixel-spaces), Apache-2.0 (see `LICENSE`).
 - `history-tools` comes from [jmcarry/pixel-sessions](https://github.com/jmcarry/pixel-sessions). That repository does not declare a license for it, so ask its author before sharing this repo publicly.
 
 The History panel reads local Claude and Codex transcripts at runtime. Never commit transcripts or indexes here.

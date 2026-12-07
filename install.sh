@@ -13,6 +13,20 @@ done
 
 cp "$SRC"/layouts/*.json "$DEST/layouts/"
 cp "$SRC"/themes/*.json "$DEST/themes/"
+rsync -a --delete "$SRC/pixel-icons/" "$DEST/pixel-icons/"
+
+python3 - "$SRC/programs.json" "$DEST/programs.json" <<'PY'
+import json, os, sys
+src, dest = sys.argv[1], sys.argv[2]
+mine = json.load(open(src))["programs"]
+theirs = json.load(open(dest)) if os.path.exists(dest) else {}
+theirs.setdefault("programs", {}).update(mine)
+tmp = dest + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(theirs, f, indent=2)
+    f.write("\n")
+os.replace(tmp, dest)
+PY
 
 if command -v herdr-app >/dev/null 2>&1; then
   for mod in "$SRC"/mods/*/; do
