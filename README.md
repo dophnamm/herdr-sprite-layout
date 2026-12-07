@@ -1,8 +1,9 @@
 # herdr-sprite-layout
 
-Personal Herdr layout. It keeps the look of Herdr's own `main` layout (Herdr 0.1.20) and changes three things:
+Personal Herdr layout. It keeps the look of Herdr's own `main` layout (Herdr 0.1.20) and changes four things:
 
 - Each space in the sidebar shows an 8×8 pixel sprite in its color instead of the color dot. Option-click a sprite to step to the next one.
+- A space with more than one terminal (after `ctrl-shift-o` / `ctrl-shift-e` splits, or in other tabs) lists them under its row: terminal ID or pane name, then the program. Click one to focus it.
 - The tab bar always shows **Files**, **Changes** and **History** buttons on the right.
 - The right panel has a **History** tab (past Claude / Codex sessions, with Resume), drawn flat like Files and Changes.
 
@@ -34,7 +35,7 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 
 `sheet-side-pixel` and `sheet-tabs-pixel` are clones of Herdr 0.1.20 and do not follow Herdr's updates. To catch up, clone the new shipped mods (`herdr-app do mod.clone '{"name":"sheet-side","as":"sheet-side-pixel"}'` after removing the old folder) and reapply the small changes:
 
-- `sheet-side-pixel/spaces.js`: import from `./sprites.js`, `spriteMark()` in `row()` and `compact()`, sprite assignment in `rows()`.
+- `sheet-side-pixel/spaces.js`: import from `./sprites.js`, `spriteMark()` in `row()` and `compact()`, sprite assignment in `rows()`, `terminalRows()` and the `draw` / `drawAll` lists in `grouped()` (plus `export` on `appIcon` in `agents.js`).
 - `sheet-tabs-pixel/main.js`: the `enabled` list, the panel widths, and the History button.
 
 ## Sources and licenses

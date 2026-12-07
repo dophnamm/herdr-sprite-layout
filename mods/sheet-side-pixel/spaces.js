@@ -7,6 +7,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 import { sprite, assign, NAMES } from "./sprites.js";
+import { appIcon } from "./agents.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -412,9 +413,16 @@ export class SpaceList {
   grouped(t, collapsed, sp, ms, colors) {
     const rows = this.ordered(sp, ms);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
+    const ps = panes();
     const draw = r => {
       const fill = markFill(t, colors[r.w.id]);
-      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
+      return collapsed ? [this.compact(r, t, fill)] : [this.row(r, t, fill, fromIndex, sp), ...this.terminalRows(r.w, ps, t)];
+    };
+    const drawAll = list => {
+      const drawn = list.map(draw);
+      const first = list.findIndex(r => r.w.active);
+      const at = first < 0 ? -1 : drawn.slice(0, first).reduce((n, d) => n + d.length, 0);
+      return { items: drawn.flat(), at };
     };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
@@ -429,8 +437,9 @@ export class SpaceList {
     const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
-      this.activeAt = rows.findIndex(r => r.w.active);
-      return rows.map(draw);
+      const { items, at } = drawAll(rows);
+      this.activeAt = at;
+      return items;
     }
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
@@ -487,9 +496,9 @@ export class SpaceList {
             .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
-      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
-      const first = folded ? -1 : mine.findIndex(r => r.w.active);
-      if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
+      const drawn = drawAll(mine);
+      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? drawn.items : [loading(m) ? loadingRow(m) : cell(empty)])];
+      if (!folded && drawn.at >= 0) this.activeAt = before + 1 + guidance.length + drawn.at;
       before += items.length;
       return items;
     });
@@ -589,6 +598,26 @@ export class SpaceList {
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
+  }
+
+  terminalRows(w, ps, t) {
+    const order = new Map((w.tabs ?? []).map((tab, i) => [tab.id, i]));
+    const mine = ps.filter(p => p.terminal && order.has(p.tab)).sort((a, b) => order.get(a.tab) - order.get(b.tab));
+    if (mine.length < 2) return [];
+    return mine.map((p, i) => {
+      const on = w.active && p.focused;
+      const pic = appIcon(p.program, 13, t);
+      return h_flex().id(`space-terminal-${p.pane}`).h(24).pl(17).pr(8).flex_none().items_center().rounded(7)
+        .when(on, el => el.bg(t.hover)).hover(s => s.bg(t.hover)).cursor_pointer()
+        .tooltip([p.name ?? p.terminal, p.program?.name, p.cwd].filter(Boolean).join(" · "))
+        .on_click(() => run("pane.focus", { pane: p.pane }))
+        .child(v_flex().self_start().w(9).h(24).mr(6).flex_none()
+          .child(div().h(12).flex_none().border_l(1.5).border_b(1.5).border_color(t.input).when(i === mine.length - 1, el => el.rounded_bl(6)))
+          .child(div().h(12).flex_none().when(i < mine.length - 1, el => el.border_l(1.5).border_color(t.input))))
+        .when(Boolean(pic), el => el.child(div().mr(6).child(pic)))
+        .child(div().flex_none().max_w(110).truncate().text_size(12).text_color(on ? t.foreground : t.muted).child(p.name ?? p.terminal))
+        .child(div().flex_1().min_w(0).ml(6).truncate().text_size(11.5).text_color(t.dim).child(p.program?.name ?? ""));
+    });
   }
 
   compact({ w }, t, fill) {
