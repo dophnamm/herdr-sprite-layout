@@ -217,7 +217,7 @@
           "id": "sidebar-top",
           "type": "block",
           "content": {
-            "mod": "sheet-side",
+            "mod": "sheet-side-pixel",
             "props": {
               "part": "top"
             }
@@ -249,7 +249,7 @@
               "id": "agents",
               "type": "block",
               "content": {
-                "mod": "sheet-side",
+                "mod": "sheet-side-pixel",
                 "props": {
                   "part": "agents"
                 }
@@ -265,19 +265,6 @@
             "color": "border",
             "hover": "accent",
             "active": "accent"
-          }
-        },
-        {
-          "id": "sidebar-footer",
-          "type": "block",
-          "content": {
-            "mod": "sheet-side",
-            "props": {
-              "part": "foot"
-            }
-          },
-          "size": {
-            "px": 32
           }
         }
       ],
