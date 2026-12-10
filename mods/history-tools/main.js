@@ -7,7 +7,7 @@ import { openOverlay, closeOverlay, notify, props, shared, setShared, window } f
 // One entry per agent whose transcripts history.py can read. `resume` builds
 // the command that reopens a session in its own folder.
 const AGENTS = {
-  claude: { name: "Claude", icon: "icons/claude.svg", tint: false, resume: (s) => s.profile
+  claude: { name: "Claude", icon: "pixel-icons/claude-crab.svg", tint: false, resume: (s) => s.profile
     ? ["python3", "-c", 'import os,sys; os.environ["CLAUDE_CONFIG_DIR"]=sys.argv[1]; os.execvp("claude", ["claude", "--resume", sys.argv[2]])', s.profile, s.id]
     : ["claude", "--resume", s.id] },
   codex: { name: "Codex", icon: "icons/codex.svg", tint: false, resume: (s) => s.profile
