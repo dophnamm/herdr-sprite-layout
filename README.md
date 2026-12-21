@@ -1,6 +1,6 @@
 # herdr-sprite-layout
 
-Personal Herdr layout. It keeps the look of Herdr's own `main` layout (Herdr 0.1.20) and changes these things:
+Personal Herdr layout. It keeps the look of Herdr's own `main` layout (Herdr 0.1.21) and changes these things:
 
 - Each space in the sidebar shows an 8×8 pixel sprite in its color instead of the color dot. Option-click a sprite to step to the next one.
 - A space with more than one terminal (after `ctrl-shift-o` / `ctrl-shift-e` splits, or in other tabs) lists them under its row: terminal ID or pane name, then the program. Click one to focus it.
@@ -16,9 +16,9 @@ The layout uses the `vscode-dark-plus` theme from `themes/`.
 
 | Path | What it is |
 | --- | --- |
-| `layouts/main-sprites.json` | Herdr `main` 0.1.20, cloned. The `sidebar-top`, `spaces` and `agents` blocks use `sheet-side-pixel`, the `sidebar-footer` block is removed, the `tabs` block uses `sheet-tabs-pixel`, the main block's pane header uses `sheet-pane-pixel`, the `panel-body` stack adds `history`, and the root sets `theme: vscode-dark-plus`. |
-| `mods/sheet-side-pixel/` | Herdr's `sheet-side` mod (0.1.20) with sprites in place of the space color dot, in the open list and the folded rail. Sprites are kept per space in shared `space.sprites`. |
-| `mods/sheet-tabs-pixel/` | Herdr's `sheet-tabs` mod (0.1.20) with a History button, and Files / Changes / History shown whenever the layout has those panels. |
+| `layouts/main-sprites.json` | Herdr `main` 0.1.21, cloned. The `sidebar-top`, `spaces` and `agents` blocks use `sheet-side-pixel`, the `sidebar-footer` block is removed, the `tabs` block uses `sheet-tabs-pixel`, the main block's pane header uses `sheet-pane-pixel`, the `panel-body` stack adds `history`, and the root sets `theme: vscode-dark-plus`. |
+| `mods/sheet-side-pixel/` | Herdr's `sheet-side` mod (0.1.21) with sprites in place of the space color dot, in the open list and the folded rail. Sprites are kept per space in shared `space.sprites`. |
+| `mods/sheet-tabs-pixel/` | Herdr's `sheet-tabs` mod (0.1.21) with a History button, and Files / Changes / History shown whenever the layout has those panels. |
 | `mods/sheet-pane-pixel/` | Herdr's `sheet-pane` mod (0.1.21), the pane header, with Claude Code's glyph cycle for a working Claude. |
 | `mods/history-tools/` | History panel. With `props: { bare: true }` it draws flat, like Herdr's Files panel. Needs `python3`. |
 | `themes/vscode-dark-plus.json` | The color theme. |
@@ -37,13 +37,13 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 
 ## After a Herdr update
 
-`sheet-side-pixel` and `sheet-tabs-pixel` are clones of Herdr 0.1.20 and do not follow Herdr's updates. To catch up, clone the new shipped mods (`herdr-app do mod.clone '{"name":"sheet-side","as":"sheet-side-pixel"}'` after removing the old folder) and reapply the small changes:
+`sheet-side-pixel` and `sheet-tabs-pixel` are clones of Herdr 0.1.21 and do not follow Herdr's updates. To catch up, clone the new shipped mods (`herdr-app do mod.clone '{"name":"sheet-side","as":"sheet-side-pixel"}'` after removing the old folder) and reapply the small changes:
 
 - `sheet-side-pixel/spaces.js`: import from `./sprites.js`, `spriteMark()` in `row()` and `compact()`, sprite assignment in `rows()`, `terminalRows()` and the `draw` / `drawAll` lists in `grouped()` (plus `export` on `appIcon` in `agents.js`).
 - `sheet-side-pixel/agents.js`: in `rows()`, an agent shown with its helpers is wrapped in one `agent-team-…` card in the main area's color, and `subRow()` gives Claude helpers `claude-asterisk.svg`. `mark()` takes the program and cycles `CLAUDE_FRAMES` for a working Claude.
 - `sheet-side-pixel/main.js`: no `search()` and no search row in `top()` and `spaceList()`, no count in `agentsTitle()`, no `footer()` and no `"foot"` case. `menus.js` keeps the shipped `machines()` menu, which nothing opens any more.
 - `layouts/main-sprites.json`, when you re-clone the layout: the `sidebar-top` and `agents` blocks' mod and the removed `sidebar-footer` block.
-- `sheet-tabs-pixel/main.js`: the `enabled` list, the panel widths, the History button, and `CLAUDE_FRAMES` in place of the spinner for a working Claude.
+- `sheet-tabs-pixel/main.js`: the `enabled` list, the panel widths, the History button, `CLAUDE_FRAMES` in place of the spinner for a working Claude, and `sheet-tabs-pixel` in the foot SVG paths and the hidden-tabs popup.
 - `sheet-pane-pixel/main.js` (cloned from Herdr 0.1.21's `sheet-pane`): `CLAUDE_FRAMES` in place of the spinner for a working Claude.
 - Give the glyph cell a fixed width and no `line_height(n)`: a bare number there is read as rems, which pushes the glyph out of a tab.
 
