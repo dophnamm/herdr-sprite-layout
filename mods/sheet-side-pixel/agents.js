@@ -65,7 +65,7 @@ function mark(t, status, compact = false, program = null) {
     .bg(t.blocked + "26").text_color(t.blocked).text_size(10.5).font_semibold().child(compact ? "!" : "Needs you");
   const slot = h_flex().w(14).flex_none().items_center().justify_center();
   if (status === "working") return slot.child(program?.key === "claude"
-    ? div().text_size(12).line_height(14).text_color("#D97757").frames(CLAUDE_FRAMES, 120)
+    ? div().text_size(12).text_color("#D97757").frames(CLAUDE_FRAMES, 120)
     : svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900));
   const dot = div().size(7).rounded_full();
   if (status === "idle") return slot.child(dot.border(1.5).border_color(t.idle ?? t.dim));
