@@ -1,9 +1,10 @@
 # herdr-sprite-layout
 
-Personal Herdr layout. It keeps the look of Herdr's own `main` layout (Herdr 0.1.20) and changes five things:
+Personal Herdr layout. It keeps the look of Herdr's own `main` layout (Herdr 0.1.20) and changes six things:
 
 - Each space in the sidebar shows an 8×8 pixel sprite in its color instead of the color dot. Option-click a sprite to step to the next one.
 - A space with more than one terminal (after `ctrl-shift-o` / `ctrl-shift-e` splits, or in other tabs) lists them under its row: terminal ID or pane name, then the program. Click one to focus it.
+- In the Agents list, an agent shown with its helpers sits on one card in the main area's color, so the team reads as one group. The row you're on stays highlighted.
 - The tab bar always shows **Files**, **Changes** and **History** buttons on the right.
 - The right panel has a **History** tab (past Claude / Codex sessions, with Resume), drawn flat like Files and Changes.
 - The sidebar is barer: no "Search or run" field (the palette keeps its shortcut), no footer with the machine picker and Settings button (Settings is `cmd-,`), and no agent count next to **Agents**.
@@ -37,6 +38,7 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 `sheet-side-pixel` and `sheet-tabs-pixel` are clones of Herdr 0.1.20 and do not follow Herdr's updates. To catch up, clone the new shipped mods (`herdr-app do mod.clone '{"name":"sheet-side","as":"sheet-side-pixel"}'` after removing the old folder) and reapply the small changes:
 
 - `sheet-side-pixel/spaces.js`: import from `./sprites.js`, `spriteMark()` in `row()` and `compact()`, sprite assignment in `rows()`, `terminalRows()` and the `draw` / `drawAll` lists in `grouped()` (plus `export` on `appIcon` in `agents.js`).
+- `sheet-side-pixel/agents.js`: in `rows()`, an agent shown with its helpers is wrapped in one `agent-team-…` card in the main area's color.
 - `sheet-side-pixel/main.js`: no `search()` and no search row in `top()` and `spaceList()`, no count in `agentsTitle()`, no `footer()` and no `"foot"` case. `menus.js` keeps the shipped `machines()` menu, which nothing opens any more.
 - `layouts/main-sprites.json`, when you re-clone the layout: the `sidebar-top` and `agents` blocks' mod and the removed `sidebar-footer` block.
 - `sheet-tabs-pixel/main.js`: the `enabled` list, the panel widths, and the History button.
