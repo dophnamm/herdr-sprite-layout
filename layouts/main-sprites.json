@@ -315,7 +315,7 @@
                     "pane": {
                       "header": {
                         "content": {
-                          "mod": "sheet-pane"
+                          "mod": "sheet-pane-pixel"
                         },
                         "height": 32,
                         "program_background": true
