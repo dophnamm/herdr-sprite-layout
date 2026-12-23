@@ -349,7 +349,7 @@
                           "id": "files",
                           "type": "block",
                           "content": {
-                            "mod": "files",
+                            "mod": "files-pixel",
                             "props": {
                               "bare": true
                             }
