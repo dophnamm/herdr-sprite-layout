@@ -240,12 +240,16 @@ export class AgentList {
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority, team = false) {
     // A Claude helper shows the asterisk, so the crab marks only the agent that started the team.
     const pic = k.program?.key === "claude" ? image("pixel-icons/claude-asterisk.svg").size(14).flex_none() : appIcon(k.program, 14, t);
-    return h_flex().id(`helper-${parent}-${k.address}`).h(26).pl(28).pr(8).rounded(7).flex_none().items_center()
+    return h_flex().id(`helper-${parent}-${k.address}`).h(26).pl(15).pr(8).rounded(7).flex_none().items_center()
       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(team ? t.foreground + "0f" : t.hover)).cursor_pointer()
       .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
-      .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
-        .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
-        .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
+      .children(lines.map((line, i) => v_flex().self_start().w(9).h(26).mr(i === lines.length - 1 ? 6 : 13).flex_none()
+        .child(div().h(13).flex_none()
+          .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
+          .when(line === "└" || line === "├", el => el.border_b(1.5))
+          .when(line === "└", el => el.rounded_bl(6)))
+        .child(div().h(13).flex_none()
+          .when(line === "├" || line === "│", el => el.border_l(1.5).border_color(t.input)))))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
       .child(div().flex_1().min_w(0).truncate().text_color(k.address === shown ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
       .child(mark(t, status, byPriority, k.program));
@@ -341,7 +345,7 @@ export class AgentList {
         if (!team) return [lead];
         // The team sits on one card in the main area's color, so it reads as one group. The shown
         // row keeps t.selected; rows on the card hover lighter than it, not with t.hover.
-        return [v_flex().id(`agent-team-${a.address}`).my(3).p(2).gap(1).rounded(10).flex_none()
+        return [v_flex().id(`agent-team-${a.address}`).my(3).p(2).rounded(10).flex_none()
           .bg(t.background)
           .child(lead).children(kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority, true)))];
       }) : [])];
