@@ -10,6 +10,7 @@ Personal Herdr layout. It keeps the look of Herdr's own `main` layout (Herdr 0.1
 - The Files panel shows VS Code's Helium folder and file icons, and opens Markdown files as formatted text. **Source** at the top right switches to the raw text.
 - The right panel has a **History** tab (past Claude / Codex sessions, with Resume), drawn flat like Files and Changes.
 - The right panel has a **Run** tab: the Software Factory (`/sf:run`) run of the space you're on, drawn as a graph from request to pull request. Parts that ran side by side get their own lane, and a failed check leads to its fix round in red. Click a step for its criteria, its terminal and its report.
+- **Tasks**, above Spaces, lists the open Jira tickets assigned to you in the main area, by status, with what the run in the space of the same name is doing. A red dot means one of those runs needs you. Click a ticket for its description and comments; a space, tab or agent brings the terminals back.
 - The sidebar is barer: no "Search or run" field (the palette keeps its shortcut), no footer with the machine picker and Settings button (Settings is `cmd-,`), and no agent count next to **Agents**.
 
 The layout uses the `vscode-dark-plus` theme from `themes/`.
@@ -25,6 +26,7 @@ The layout uses the `vscode-dark-plus` theme from `themes/`.
 | `mods/files-pixel/` | Herdr's `files` mod (0.1.21) with Helium icons (`icons.js` maps names and extensions to `icons/`) and a Markdown preview. |
 | `mods/history-tools/` | History panel. With `props: { bare: true }` it draws flat, like Herdr's Files panel. Needs `python3`. |
 | `mods/run-graph/` | Run panel. `run.py` reads the run's files on the space's machine and writes nothing, `model.js` turns them into steps and lanes, `main.js` draws them. Needs `python3`, and `gh` for pull requests. |
+| `mods/jira-tasks/` | Tasks: the sidebar row (`props: { part: "item" }`) and the view. `jira.py` reads Jira through `curl` and also runs the setup. Needs `python3` and `curl`. |
 | `themes/vscode-dark-plus.json` | The color theme. |
 | `pixel-icons/` | Pixel Claude (a crab) and Codex program icons, shown on tabs, pane headers, the Agents list and the History panel's Claude rows. In the Agents list, a Claude helper under its agent shows the pixel Claude asterisk (`claude-asterisk.svg`) instead. |
 | `programs.json` | Points `claude` and `codex` at `pixel-icons/`. `install.sh` merges these entries into your `programs.json` and keeps the rest. |
@@ -49,6 +51,14 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 - After Herdr restarts, the dot follows live agents at once; the rest (stopped, waiting for CI, done) may be missing or old until you open Run once.
 - It reads again when an agent starts, stops or changes state, and every 10 seconds while shown (every minute while hidden). Pull requests are read at most once a minute.
 
+## Tasks
+
+- Open Tasks and press **Set up Jira**, or run `python3 ~/.config/herdr-app/mods/jira-tasks/jira.py setup`. It asks for the address (Jira Cloud), your email and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens), tries them, then saves them in `~/.config/herdr-jira/netrc`, readable by you only. Delete that file to sign out.
+- It only sends GET requests, from the computer the Herdr window runs on, every 5 minutes and when you open Tasks or click the time beside its title. The last list is kept in Herdr's `shared.json`, so it still shows when Jira is unreachable.
+- A ticket belongs to the space whose name holds its key.
+- Keys: up and down, enter to open or close a ticket, escape to go back.
+- Never commit the sign-in file or real tickets here.
+
 ## After a Herdr update
 
 `sheet-side-pixel` and `sheet-tabs-pixel` are clones of Herdr 0.1.21 and do not follow Herdr's updates. To catch up, clone the new shipped mods (`herdr-app do mod.clone '{"name":"sheet-side","as":"sheet-side-pixel"}'` after removing the old folder) and reapply the small changes:
@@ -58,6 +68,7 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 - `sheet-side-pixel/main.js`: no `search()` and no search row in `top()` and `spaceList()`, no count in `agentsTitle()`, no `footer()` and no `"foot"` case. `menus.js` keeps the shipped `machines()` menu, which nothing opens any more.
 - `layouts/main-sprites.json`, when you re-clone the layout: the `sidebar-top` and `agents` blocks' mod and the removed `sidebar-footer` block.
 - `sheet-tabs-pixel/main.js`: the `enabled` list, the panel widths, the History and Run buttons, the Run dot (`runPip`), `CLAUDE_FRAMES` in place of the spinner for a working Claude, and `sheet-tabs-pixel` in the foot SVG paths and the hidden-tabs popup.
+- Tasks, in both clones: `onTasks()` / `leaveTasks()` in `sidebar.js`. `leaveTasks()` goes in the space, terminal and agent clicks of `sheet-side-pixel`; `sheet-tabs-pixel/main.js` shows the Tasks tab and hands the keyboard over at the top of `render()`. In the layout, the `sheet-body` stack holds `main` and `tasks`, and `sidebar-tasks` sits under `sidebar-top`.
 - `sheet-pane-pixel/main.js` (cloned from Herdr 0.1.21's `sheet-pane`): `CLAUDE_FRAMES` in place of the spinner for a working Claude.
 - `files-pixel/main.js` (cloned from Herdr 0.1.21's `files`): `fileIcon()` / `folderIcon()` drawn with `image()` in `rows()`, `this.markdown` in `show()`, `follow()` for links, and the Source / Preview button and `TextView.markdown` in `render()`.
 - Give the glyph cell a fixed width and no `line_height(n)`: a bare number there is read as rems, which pushes the glyph out of a tab.

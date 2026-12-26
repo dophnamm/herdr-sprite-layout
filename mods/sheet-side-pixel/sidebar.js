@@ -35,6 +35,10 @@ export function findNode(node, id) {
   return null;
 }
 
+// The Tasks view covers the terminals; showing a space, tab or pane brings them back.
+export const onTasks = () => findNode(layout(), "sheet-body")?.active === "tasks";
+export const leaveTasks = () => { if (onTasks()) run("layout.select", { stack: "sheet-body", child: "main" }); };
+
 export function toggleSidebar() {
   const root = layout();
   const sidebar = findNode(root, SIDEBAR.id);
