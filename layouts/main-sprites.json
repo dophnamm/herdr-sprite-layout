@@ -228,6 +228,19 @@
           "window_drag": true
         },
         {
+          "id": "sidebar-tasks",
+          "type": "block",
+          "size": {
+            "px": 32
+          },
+          "content": {
+            "mod": "jira-tasks",
+            "props": {
+              "part": "item"
+            }
+          }
+        },
+        {
           "id": "sidebar-lists",
           "type": "column",
           "children": [
@@ -308,34 +321,48 @@
               "type": "row",
               "children": [
                 {
-                  "id": "main",
-                  "type": "block",
-                  "content": {
-                    "tab": "active",
-                    "pane": {
-                      "header": {
-                        "content": {
-                          "mod": "sheet-pane-pixel"
-                        },
-                        "height": 32,
-                        "program_background": true
+                  "id": "sheet-body",
+                  "type": "stack",
+                  "children": [
+                    {
+                      "id": "main",
+                      "type": "block",
+                      "content": {
+                        "tab": "active",
+                        "pane": {
+                          "header": {
+                            "content": {
+                              "mod": "sheet-pane-pixel"
+                            },
+                            "height": 32,
+                            "program_background": true
+                          },
+                          "background": "background",
+                          "border": {
+                            "width": 1,
+                            "color": "background"
+                          },
+                          "focus": {
+                            "width": 1,
+                            "color": "accent"
+                          },
+                          "focus_lone": false,
+                          "veil": 0.15,
+                          "gap": 1,
+                          "lone": true
+                        }
                       },
-                      "background": "background",
-                      "border": {
-                        "width": 1,
-                        "color": "background"
-                      },
-                      "focus": {
-                        "width": 1,
-                        "color": "accent"
-                      },
-                      "focus_lone": false,
-                      "veil": 0.15,
-                      "gap": 1,
-                      "lone": true
+                      "background": "border"
+                    },
+                    {
+                      "id": "tasks",
+                      "type": "block",
+                      "content": {
+                        "mod": "jira-tasks"
+                      }
                     }
-                  },
-                  "background": "border"
+                  ],
+                  "active": "main"
                 },
                 {
                   "id": "panel",

@@ -8,6 +8,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 import { sprite, assign, NAMES } from "./sprites.js";
 import { appIcon } from "./agents.js";
+import { onTasks, leaveTasks } from "./sidebar.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -547,7 +548,7 @@ export class SpaceList {
   }
 
   row({ w, i, g, tree }, t, fill, fromIndex, sp) {
-    const on = w.active;
+    const on = w.active && !onTasks();
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -585,7 +586,7 @@ export class SpaceList {
         if (from !== null && over === w.id && from !== w.id) {
           const index = spaces().findIndex(s => s.id === w.id);
           if (index !== -1) run("space.move", { id: from, index: index + 1 });
-        } else if (from === w.id) run("space.select", { id: w.id });
+        } else if (from === w.id) { leaveTasks(); run("space.select", { id: w.id }); }
         cx.notify();
       })
       .on_mouse_down("right", () => this.menu(w))
@@ -605,12 +606,12 @@ export class SpaceList {
     const mine = ps.filter(p => p.terminal && order.has(p.tab)).sort((a, b) => order.get(a.tab) - order.get(b.tab));
     if (mine.length < 2) return [];
     return mine.map((p, i) => {
-      const on = w.active && p.focused;
+      const on = w.active && p.focused && !onTasks();
       const pic = appIcon(p.program, 13, t);
       return h_flex().id(`space-terminal-${p.pane}`).h(24).pl(17).pr(8).flex_none().items_center().rounded(7)
         .when(on, el => el.bg(t.hover)).hover(s => s.bg(t.hover)).cursor_pointer()
         .tooltip([p.name ?? p.terminal, p.program?.name, p.cwd].filter(Boolean).join(" · "))
-        .on_click(() => run("pane.focus", { pane: p.pane }))
+        .on_click(() => { leaveTasks(); run("pane.focus", { pane: p.pane }); })
         .child(v_flex().self_start().w(9).h(24).mr(6).flex_none()
           .child(div().h(12).flex_none().border_l(1.5).border_b(1.5).border_color(t.input).when(i === mine.length - 1, el => el.rounded_bl(6)))
           .child(div().h(12).flex_none().when(i < mine.length - 1, el => el.border_l(1.5).border_color(t.input))))
@@ -629,9 +630,9 @@ export class SpaceList {
       .rounded(6)
       .justify_center()
       .items_center()
-      .when(w.active, (el) => el.bg(t.selected))
+      .when(w.active && !onTasks(), (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
-      .on_click(() => run("space.select", { id: w.id }))
+      .on_click(() => { leaveTasks(); run("space.select", { id: w.id }); })
       .on_mouse_down("right", () => this.menu(w))
       .tooltip(w.name)
       .child(this.spriteMark(w, fill))

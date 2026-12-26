@@ -1,0 +1,290 @@
+import { View, div, svg } from "gpui-kit";
+import { v_flex, h_flex, ScrollHandle, InputState, Input, TextView } from "gpui-base";
+import { focused, spaces, panes, terminals, exec, appHome, theme, layout, run, checking, props, shared, setShared, settings, window, nextCommand } from "herdr";
+
+// Two copies: the sidebar row ({part: "item"}) reads Jira and shares the list, the view draws it.
+const SCRIPT = () => `${appHome()}/mods/jira-tasks/jira.py`;
+const DATA = "jira-tasks.data"; // {at, site, tasks, error, text}
+const ASK = "jira-tasks.ask"; // when someone last asked for a fresh list
+const EVERY = 5 * 60000, UNSET_EVERY = 15000, STALE = 60000;
+const ICON = "mods/jira-tasks/tasks.svg";
+
+function findNode(node, id) {
+  if (!node || node.id === id) return node ?? null;
+  for (const child of node.children ?? []) {
+    const found = findNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+const showing = () => findNode(layout(), "sheet-body")?.active === "tasks";
+const show = (child) => run("layout.select", { stack: "sheet-body", child });
+const leave = () => {
+  show("main");
+  const pane = focused()?.pane;
+  if (pane) run("pane.focus", { pane });
+};
+
+async function jira(...args) {
+  const r = await exec("python3", [SCRIPT(), ...args], { timeout: 120000 });
+  if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").at(-1) || `exit ${r.code}`);
+  return JSON.parse(r.stdout);
+}
+
+function ago(ms) {
+  if (!ms) return "";
+  const m = Math.floor(Math.max(0, Date.now() - ms) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
+}
+
+function day(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// The space named after a ticket, and what its run is doing: live agents first, then the Run panel's last word.
+function links() {
+  const all = panes(), live = terminals().filter((x) => x.state === "live" && x.labels?.["sf.task"]);
+  return spaces().map((s) => {
+    const tabs = new Set(s.tabs.map((x) => x.id)), prefix = s.machine ? `${s.machine}/` : "";
+    const mine = new Map(all.filter((p) => tabs.has(p.tab) && p.terminal).map((p) => [p.terminal, p]));
+    const agents = live.filter((x) => mine.has(x.address) || (x.address.startsWith(prefix) && prefix + x.labels["herdr.space"] === s.id));
+    const label = (x) => mine.get(x.address)?.name || x.name || x.labels["sf.role"] || "An agent";
+    const asks = agents.filter((x) => x.status === "blocked"), busy = agents.filter((x) => x.status === "working");
+    const last = shared("run-graph.states")?.[s.id];
+    const [state, text] = asks.length ? ["blocked", asks.length > 1 ? `${asks.length} agents need you` : `${label(asks[0])} needs you`]
+      : busy.length ? ["working", busy.length > 1 ? `${busy.length} agents running` : `${label(busy[0])} running`]
+      : last === "blocked" ? ["blocked", "Needs you"] : last === "done" ? ["done", "Finished"] : last === "working" ? ["working", "In progress"] : [null, "No run"];
+    return { id: s.id, name: s.name.toUpperCase(), state, text };
+  });
+}
+
+const linkOf = (key, list) => list.find((s) => new RegExp(`(^|[^A-Z0-9])${key}(?![0-9])`).test(s.name));
+const tone = (t, state) => ({ blocked: t.ansi9, working: t.ansi12, done: t.ansi2 })[state] ?? t.dim;
+const pip = (t, state) => div().size(6).flex_none().rounded(3).bg(tone(t, state));
+
+// Statuses keep their Jira names. Work under way comes first, then what has not started.
+function groups(tasks) {
+  const by = new Map();
+  for (const x of tasks) by.set(x.status, [...(by.get(x.status) ?? []), x]);
+  const rank = ([name, list]) => (list[0].category === "indeterminate" ? 0 : 2) + (/progress/i.test(name) ? 0 : 1);
+  return [...by].sort((a, b) => rank(a) - rank(b) || a[0].localeCompare(b[0]));
+}
+
+export default class Tasks extends View {
+  init(_props, cx) {
+    this.part = props()?.part === "item" ? "item" : "view";
+    if (this.part === "item") {
+      if (checking()) return;
+      this.read(cx);
+      cx.timer.every(UNSET_EVERY, (cx) => {
+        const data = shared(DATA);
+        if (window()?.visible === false) return;
+        if (data?.error === "setup" || (shared(ASK) ?? 0) > (this.tried ?? 0) || Date.now() - (this.tried ?? 0) >= EVERY) this.read(cx);
+      });
+      return;
+    }
+    this.open = null; this.details = {}; this.query = ""; this.typing = false;
+    this.handle = cx.focus_handle(); this.scroll = ScrollHandle.new();
+    this.input = InputState.new({ placeholder: "Search tasks" });
+    this.input.on("change", (_e, cx) => { this.query = this.input.value(); cx.notify(); });
+    this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
+    this.input.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
+    if (checking()) return;
+    cx.timer.every(60000, (cx) => { if (showing() && window()?.visible !== false) cx.notify(); });
+    cx.spawn(async () => { for (;;) if (await nextCommand() === "focus") this.handle.focus(); });
+  }
+
+  read(cx) {
+    if (this.reading) return;
+    this.reading = true; this.tried = Date.now();
+    cx.spawn(async (cx) => {
+      let next;
+      try { next = await jira("list"); }
+      catch (e) { next = { error: "other", text: String(e.message ?? e) }; }
+      const old = shared(DATA) ?? {};
+      // A failed read keeps the last list and its time.
+      const data = next.error ? { ...old, error: next.error, text: next.text } : { ...next, at: Date.now() };
+      if (next.error === "setup") Object.assign(data, { tasks: null, at: null });
+      if (JSON.stringify(data) !== JSON.stringify(old)) setShared(DATA, data);
+      this.reading = false;
+      cx.notify();
+    });
+  }
+
+  renderItem(t, cx) {
+    if (!checking() && (shared(ASK) ?? 0) > (this.tried ?? 0)) this.read(cx);
+    const on = showing(), data = shared(DATA), tasks = data?.tasks, list = links();
+    const width = findNode(layout(), "sidebar")?.size?.px ?? 268, narrow = width < 160;
+    const states = (tasks ?? []).map((x) => linkOf(x.key, list)?.state), state = states.includes("blocked") ? "blocked" : null;
+    return h_flex().size_full().px(narrow ? 0 : 8).items_center().when(narrow, (el) => el.justify_center())
+      .child(h_flex().id("tasks-item").h(30).px(8).gap(9).items_center().rounded(7).cursor_pointer().text_size(13).when(!narrow, (el) => el.w_full())
+        .accessibility_label("Tasks").when(narrow, (el) => el.tooltip("Tasks"))
+        .text_color(on ? t.foreground : t.muted).when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+        .on_click(() => { show("tasks"); if (Date.now() - (this.tried ?? 0) > STALE) setShared(ASK, Date.now()); })
+        .child(svg(ICON).size(16).flex_none())
+        .when(!narrow, (el) => el.child(div().flex_1().min_w(0).truncate().child("Tasks")))
+        .when(Boolean(state), (el) => el.child(pip(t, state)))
+        .when(!narrow && Boolean(tasks), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(`${tasks.length}`))));
+  }
+
+  found() {
+    const q = this.query.trim().toLowerCase();
+    return groups((shared(DATA)?.tasks ?? []).filter((x) => `${x.key} ${x.title}`.toLowerCase().includes(q)));
+  }
+
+  toggle(task, cx) {
+    this.open = this.open === task.key ? null : task.key;
+    this.at = task.key;
+    if (this.open) this.load(task, cx);
+    cx.notify();
+  }
+
+  load(task, cx) {
+    const old = this.details[task.key];
+    if (checking() || (old && !old.error && old.updated === task.updated)) return;
+    const slot = this.details[task.key] = { updated: task.updated };
+    cx.spawn(async (cx) => {
+      try {
+        const r = await jira("issue", task.key);
+        Object.assign(slot, r.error ? { error: r.text } : { data: r });
+      } catch (e) { slot.error = String(e.message ?? e); }
+      cx.notify();
+    });
+  }
+
+  key(e, cx) {
+    const flat = this.found().flatMap(([, list]) => list), i = flat.findIndex((x) => x.key === this.at);
+    if (e.key === "escape") {
+      if (this.typing) this.handle.focus();
+      else if (this.open) this.open = null;
+      else leave();
+    } else if (this.typing) return;
+    else if (e.key === "down") this.at = flat[Math.min(flat.length - 1, i + 1)]?.key;
+    else if (e.key === "up") this.at = flat[Math.max(0, i - 1)]?.key;
+    else if (e.key === "enter" && flat[i]) this.toggle(flat[i], cx);
+    else return;
+    this.reveal();
+    cx.stop_propagation();
+    cx.notify();
+  }
+
+  // The list's children: the column titles, then each status and its tickets.
+  reveal() {
+    let i = 0;
+    for (const [, items] of this.found()) {
+      i++;
+      for (const x of items) if (++i && x.key === this.at) return this.scroll.scroll_to_item(i);
+    }
+  }
+
+  button(id, label, main, t, action) {
+    return h_flex().id(id).h(28).px(12).flex_none().items_center().rounded(6).cursor_pointer().text_size(11.5)
+      .bg(main ? t.solid : t.selected).text_color(main ? t.solid_foreground : t.foreground)
+      .hover((s) => main ? s.opacity(0.88) : s.bg(t.hover)).on_click(action).child(label);
+  }
+
+  goTo(space) { leave(); run("space.select", { id: space.id }); }
+
+  note(t, title, text, button) {
+    return v_flex().px(18).py(14).gap(6).max_w(460).child(div().text_size(15).child(title))
+      .child(div().text_size(12.5).text_color(t.muted).child(text)).when(Boolean(button), (el) => el.child(h_flex().pt(8).child(button)));
+  }
+
+  setup() {
+    leave();
+    run("tab.new", { name: "Jira setup", argv: ["python3", SCRIPT(), "setup"] });
+  }
+
+  // Column widths shared by the titles and the rows; a narrow list keeps the key, title and dot.
+  row(t, wide, cells, el) {
+    return el.px(8).gap(14).items_center()
+      .child(div().w(92).flex_none().truncate().child(cells[0])).child(div().flex_1().min_w(0).truncate().child(cells[1]))
+      .child(h_flex().w(wide ? 170 : 8).flex_none().gap(7).items_center().children(wide ? cells[2] : cells[2].slice(0, 1)))
+      .when(wide, (r) => r.child(div().w(66).flex_none().truncate().child(cells[3])).child(div().w(62).flex_none().text_right().child(cells[4])));
+  }
+
+  task(x, wide, list, t) {
+    const link = linkOf(x.key, list), on = this.open === x.key;
+    const run = link?.state ? [pip(t, link.state), div().min_w(0).truncate().text_color(tone(t, link.state)).child(link.text)] : [];
+    return this.row(t, wide, [
+      div().text_color(t.muted).child(x.key), div().text_size(12.5).truncate().text_color(t.foreground).child(x.title), run,
+      div().text_color(/^(highest|high|critical|blocker)$/i.test(x.priority) ? t.ansi3 : t.muted).child(x.priority), ago(x.updated),
+    ], h_flex().id(`task-${x.key}`).h(32).flex_none().rounded(7).cursor_pointer().text_size(11.5).text_color(t.muted)
+      .border_1().border_color(this.at === x.key && !on ? t.border : on ? t.selected : t.background)
+      .when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .on_click((_e, cx) => { this.handle.focus(); this.toggle(x, cx); }));
+  }
+
+  detail(x, list, t) {
+    const link = linkOf(x.key, list), slot = this.details[x.key] ?? {}, d = slot.data;
+    const quiet = (text, color = t.muted) => div().text_size(12).text_color(color).child(text);
+    const text = (id, md) => div().text_size(12.5).child(TextView.markdown(id, md).selectable());
+    return v_flex().size_full().min_h(0)
+      .child(h_flex().h(44).flex_none().pl(18).pr(10).items_center().justify_between().text_size(11.5).text_color(t.muted).child(x.key)
+        .child(div().id("task-close").size(26).flex().items_center().justify_center().rounded(6).cursor_pointer().accessibility_label("Close ticket")
+          .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.open = null; cx.notify(); }).child(svg("mods/pane/close.svg").size(13))))
+      .child(v_flex().id(`task-body-${x.key}`).flex_1().min_h(0).overflow_y_scrollbar().px(18).pb(18).gap(8)
+        .child(div().text_size(16).child(x.title))
+        .child(quiet([x.status, x.priority && `${x.priority} priority`, `updated ${ago(x.updated)}`, `created ${day(x.created)}`, d?.reporter && `by ${d.reporter}`].filter(Boolean).join(", ")))
+        .child(h_flex().my(6).p(11).gap(12).items_center().rounded(8).bg(link?.state ? `${tone(t, link.state)}22` : t.raised)
+          .child(v_flex().flex_1().min_w(0).child(div().text_size(12.5).child(link ? link.text : "No space for this ticket"))
+            .child(quiet(link ? `Space ${link.name}` : `Name a space ${x.key} to link it here.`)))
+          .when(Boolean(link), (el) => el.child(this.button("task-go", "Go to space", true, t, () => this.goTo(link)))))
+        .children(slot.error ? [quiet(`Cannot read the ticket: ${slot.error}`, t.ansi9)] : !d ? [quiet("Loading…", t.dim)] : [
+          quiet("Description"), d.description ? text(`task-text-${x.key}`, d.description) : quiet("No description.", t.dim),
+          div().pt(10).child(quiet(d.total > d.comments.length ? `Comments, last ${d.comments.length} of ${d.total}` : "Comments")),
+          ...(d.comments.length ? d.comments.map((c, i) => v_flex().pt(4).gap(1).child(quiet(`${c.by || "Someone"}, ${ago(c.at)}`, t.dim)).child(text(`task-comment-${x.key}-${i}`, c.text)))
+            : [quiet("No comments.", t.dim)]),
+        ]))
+      .child(h_flex().flex_none().px(18).py(11).gap(8).border_t(1).border_color(t.border)
+        .child(this.button("task-jira", "Open in Jira", false, t, (_e, cx) => cx.open_url(`https://${shared(DATA).site}/browse/${x.key}`)))
+        .child(this.button("task-copy", this.copied === x.key ? "Copied" : "Copy key", false, t, (_e, cx) => { cx.write_to_clipboard(x.key); this.copied = x.key; cx.notify(); })));
+  }
+
+  renderView(t) {
+    const data = shared(DATA) ?? {}, tasks = data.tasks, list = links();
+    const width = (this.width ?? 1100) / settings().zoom, shown = tasks?.find((x) => x.key === this.open);
+    const cover = shown && width < 760, side = shown && !cover, wide = width - (side ? 440 : 0) >= 720;
+    const trouble = data.error && { offline: "Jira unreachable", auth: "Jira refused the token" }[data.error] || data.text;
+    const fresh = trouble && data.error ? `${trouble}${data.at ? `, list from ${ago(data.at)}` : ""}` : data.at ? `Updated ${ago(data.at)}` : "";
+    const found = this.found();
+    const setup = this.button("tasks-setup", "Set up Jira", true, t, () => this.setup());
+    const content = data.error === "setup" ? this.note(t, "Connect to Jira", "It asks for your Jira address, email and an API token (the plain kind, without scopes) in a new tab. They stay in a file on this computer that only you can read, and Herdr only reads from Jira.", setup)
+      : data.error === "auth" && !tasks ? this.note(t, "Jira refused the token", "It may have expired. Set it up again with a new one.", setup)
+      : !tasks ? this.note(t, data.error ? "Cannot read Jira" : "Loading tickets…", data.text ?? "")
+      : !tasks.length ? this.note(t, "No open tickets", "Tickets assigned to you in Jira show up here.")
+      : !found.length ? this.note(t, `Nothing matches "${this.query.trim()}"`, "Search looks at ticket keys and titles.")
+      : v_flex().id("tasks-list").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll).px(10).pb(16)
+        .child(this.row(t, wide, ["Ticket", "Title", wide ? ["Run"] : [], "Priority", "Updated"], h_flex().h(24).flex_none().text_size(11.5).text_color(t.dim)))
+        .children(found.flatMap(([status, items]) => [
+          h_flex().px(8).pt(14).pb(5).gap(8).flex_none().text_size(11.5).text_color(t.muted).child(status).child(div().text_color(t.dim).child(`${items.length}`)),
+          ...items.map((x) => this.task(x, wide, list, t)),
+        ]));
+    return h_flex().id("tasks-view").size_full().min_h(0).items_start().bg(t.background).text_color(t.foreground).track_focus(this.handle)
+      .on_key_down((e, cx) => this.key(e, cx)).on_size_change(({ width }, cx) => { if (width !== this.width) { this.width = width; cx.notify(); } })
+      .when(!cover, (el) => el.child(v_flex().flex_1().min_w(0).h_full().min_h(0)
+        .child(h_flex().flex_none().px(18).pt(13).pb(10).gap(12).items_center()
+          .child(div().text_size(16).child("Tasks"))
+          .child(div().id("tasks-fresh").min_w(0).truncate().text_size(11.5).text_color(trouble && data.error !== "setup" ? t.ansi9 : t.dim).cursor_pointer().tooltip("Refresh")
+            .hover((s) => s.text_color(t.foreground)).on_click(() => setShared(ASK, Date.now())).child(data.error === "setup" ? "" : fresh))
+          .child(div().flex_1())
+          .when(data.error === "auth" && Boolean(tasks), (row) => row.child(setup))
+          .when(Boolean(tasks?.length), (row) => row.child(div().id("tasks-search").w(wide ? 220 : 150).h(28).px(10).flex_none().flex().items_center().rounded(7).border_1()
+            .border_color(this.typing ? t.accent : t.border).cursor_text().child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground)))))
+        .child(content)))
+      .when(Boolean(shown), (el) => el.child(div().h_full().when(cover, (d) => d.w_full()).when(!cover, (d) => d.w(440).flex_none().border_l(1).border_color(t.border))
+        .child(this.detail(shown, list, t))));
+  }
+
+  render(cx) {
+    const t = theme();
+    if (this.part === "item") return this.renderItem(t, cx);
+    // The view is not drawn while covered, so the tab bar says when it was opened.
+    const opened = shared("jira-tasks.shown");
+    if (showing() && opened !== this.opened && !checking()) { this.opened = opened; cx.timer.after(0, () => this.handle.focus()); }
+    return this.renderView(t);
+  }
+}

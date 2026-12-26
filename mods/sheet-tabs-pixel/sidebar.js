@@ -1,4 +1,4 @@
-import { layout, layoutOptions, run, setShared, shared, window } from "herdr";
+import { focused, layout, layoutOptions, run, setShared, shared, window } from "herdr";
 
 export const SIDEBAR = { id: "sidebar" };
 export const DEFAULT_SIDEBAR_WIDTH = 268;
@@ -34,6 +34,16 @@ export function findNode(node, id) {
   }
   return null;
 }
+
+// The Tasks view covers the terminals; showing a space, tab or pane brings them back.
+export const onTasks = () => findNode(layout(), "sheet-body")?.active === "tasks";
+// Call it before the command that shows something else, so that command has the last say on the keyboard.
+export const leaveTasks = () => {
+  if (!onTasks()) return;
+  run("layout.select", { stack: "sheet-body", child: "main" });
+  const pane = focused()?.pane;
+  if (pane) run("pane.focus", { pane });
+};
 
 export function toggleSidebar() {
   const root = layout();
