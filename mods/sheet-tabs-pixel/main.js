@@ -350,8 +350,9 @@ export default class Tabs extends View {
     };
     // Live agents of a run speak for themselves; between agents the Run panel's last word stands.
     const spaceTerminals = new Set(allPanes.filter(p => space?.tabs.some(tab => tab.id === p.tab)).map(p => p.terminal).filter(Boolean));
+    const runMachine = space?.machine ? `${space.machine}/` : "";
     const runAgents = enabled.includes("run") ? terminals().filter(term => term.state === "live" && term.labels?.["sf.task"]
-      && (spaceTerminals.has(term.address) || spaceTerminals.has(term.parent))).map(term => term.status) : [];
+      && (spaceTerminals.has(term.address) || spaceTerminals.has(term.parent) || (term.address.startsWith(runMachine) && runMachine + term.labels["herdr.space"] === space?.id))).map(term => term.status) : [];
     const runState = runAgents.includes("blocked") ? "blocked" : runAgents.includes("working") ? "working" : shared("run-graph.states")?.[space?.id];
     const runPip = { blocked: t.ansi9, working: t.ansi12, done: t.ansi2 }[runState];
     const windowIcon = name => svg(`mods/tabs/win-${name}.svg`).size(windows && !compact ? 16 : 14);

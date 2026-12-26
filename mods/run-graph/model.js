@@ -19,20 +19,23 @@ const names = (list) => list.length < 2 ? list.join("") : `${list.slice(0, -1).j
 function agentNode(a, live, now) {
   const status = live[a.id];
   const node = {
-    id: a.id, name: a.label, role: a.role, start: a.started ?? a.ended ?? 0, report: a.report, terminal: status ? a.address : null,
-    list: (a.criteria ?? []).map((c) => ({ state: c.ok ? "done" : "fail", text: `${c.n}. ${c.text || (c.ok ? "Passed" : "Failed")}` })),
+    id: a.id, name: a.label, role: a.role, verdict: a.verdict, start: a.started ?? a.ended ?? 0, report: a.report, terminal: status ? a.address : null,
+    list: [
+      ...(a.criteria ?? []).map((c) => ({ state: c.ok == null ? "unclear" : c.ok ? "done" : "fail", text: `${c.n}. ${c.text || (c.ok ? "Passed" : "Failed")}` })),
+      ...(a.blocking ?? []).map((text) => ({ state: "fail", text })),
+    ],
   };
   if (a.ended != null) {
-    const failed = a.criteria?.filter((c) => !c.ok) ?? [];
+    const failed = a.criteria?.filter((c) => c.ok === false) ?? [];
     node.end = a.ended;
     node.time = a.started == null ? "" : span(a.ended - a.started);
     if (a.verdict === "FAIL") {
       node.state = "fail";
-      node.sub = failed.length ? `Failed: ${failed[0].text || `criterion ${failed[0].n}`}` : "Failed";
+      node.sub = failed.length ? `Failed: ${failed[0].text || `criterion ${failed[0].n}`}` : a.blocking?.length ? `Failed: ${a.blocking[0]}` : "Failed";
     } else if (JUDGES.includes(a.role)) {
       node.state = a.verdict === "PASS" ? "done" : "unclear";
-      node.sub = a.verdict !== "PASS" ? "Report written, no verdict found in it"
-        : a.criteria.length > 1 ? `All ${a.criteria.length} criteria passed` : "Passed";
+      node.sub = a.verdict !== "PASS" ? "Report written, no clear verdict in it"
+        : a.criteria.length > 1 && a.criteria.every((c) => c.ok) ? `All ${a.criteria.length} criteria passed` : "Passed";
     } else {
       node.state = "done";
       node.sub = a.summary || (a.verdict === "PASS" ? `${a.criteria.length > 1 ? `All ${a.criteria.length} criteria` : "Criteria"} passed` : "Report written");
@@ -61,26 +64,47 @@ function pullState(p) {
   return `${p.draft ? "Draft" : "Open"}, ${ci}${p.review === "APPROVED" ? ", approved" : p.review === "CHANGES_REQUESTED" ? ", changes requested" : ""}`;
 }
 
-function tail(data, prs, agents, folder) {
-  const judge = agents.findLast((a) => JUDGES.includes(a.role));
-  const worker = agents.findLast((a) => WORKERS.includes(a.role));
+// A pull request is opened before the verifier runs, so an open one proves nothing: its CI has to be green too.
+function ciState(prs) {
+  const open = prs.filter((p) => p.state === "OPEN"), sum = (k) => open.reduce((n, p) => n + (p.ci?.[k] ?? 0), 0);
+  if (!open.length) return null;
+  return sum("failed") ? "failed" : sum("running") ? "running" : open.every((p) => p.ci?.passed) ? "passed" : "none";
+}
+
+// A verdict that is not a pass stands until the same kind of judge runs again, or a fix is judged after it.
+function standing(judges, agents) {
+  return judges.filter((j) => {
+    if (j.state === "done") return false;
+    const later = agents.filter((a) => a.start >= j.end);
+    return !later.some((a) => a.role === j.role || (JUDGES.includes(a.role) && later.some((w) => WORKERS.includes(w.role) && w.start < a.start)));
+  });
+}
+
+function assess(data, agents, pulls) {
+  const folder = data.task?.folder, prs = pulls.prs ?? [], judges = agents.filter((a) => JUDGES.includes(a.role));
+  const judge = judges.at(-1), worker = agents.findLast((a) => WORKERS.includes(a.role));
   const fast = !judge && !agents.some((a) => a.role === "impl") && worker?.role === "fix";
-  const over = folder === "completed" || folder === "cancelled";
-  const steps = [];
-  const recheck = worker && !fast && (!judge || worker.start > judge.start);
-  if (!over && folder !== "blocked" && recheck)
-    steps.push({ id: "next-verify", name: "Verify", state: "todo", sub: judge ? "Checks the fix" : "Checks every criterion" });
+  const recheck = Boolean(worker && !fast && (!judge || worker.start > judge.start));
+  const checked = agents.length > 0 && agents.every((a) => a.end !== Infinity) && !recheck
+    && (fast ? worker.verdict === "PASS" && worker === agents.at(-1) : Boolean(judge) && !standing(judges, agents).length);
+  const open = prs.filter((p) => p.state === "OPEN"), ci = ciState(prs);
+  const merged = !open.length && prs.some((p) => p.state === "MERGED") && (checked || folder === "completed");
+  return { folder, prs, open, ci, judge, recheck, checked, merged, error: pulls.error,
+    ready: checked && open.length > 0 && open.every((p) => !p.draft) && ci === "passed" };
+}
+
+function tail(is) {
+  const { folder, prs, open, ci, checked, merged } = is, steps = [], numbers = names(prs.map((p) => `#${p.number}`));
+  if (!["completed", "cancelled", "blocked"].includes(folder) && is.recheck)
+    steps.push({ id: "next-verify", name: "Verify", state: "todo", sub: is.judge ? "Checks the fix" : "Checks every criterion" });
   if (folder === "cancelled") return steps;
-  const checked = !recheck && agents.length > 0 && agents.every((a) => a.end !== Infinity)
-    && (fast ? data.agents.at(-1)?.verdict === "PASS" : judge?.state === "done");
-  const open = prs.filter((p) => p.state === "OPEN"), merged = prs.length > 0 && prs.every((p) => p.state !== "OPEN") && prs.some((p) => p.state === "MERGED");
-  const delivered = folder === "completed" || merged || (checked && open.length > 0 && open.every((p) => !p.draft));
+  const closed = folder === "completed" || merged, delivered = closed || is.ready;
+  const waits = { failed: "CI failed", running: "CI running", none: "no CI reported", passed: "getting ready" }[ci] ?? "getting ready";
   steps.push({
-    id: "deliver", name: "Deliver", state: delivered ? "done" : checked ? "working" : "todo",
-    sub: prs.length ? names(prs.map((p) => `#${p.number}`)) + (delivered ? " ready" : checked ? " getting ready" : " open, waits for a passing check")
+    id: "deliver", name: "Deliver", state: delivered ? "done" : !checked ? "todo" : ci === "failed" ? "fail" : ci === "none" || is.error ? "unclear" : "working",
+    sub: prs.length ? `${numbers} ${delivered ? "ready" : checked ? waits : open.length ? "open, waits for a passing check" : prs.some((p) => p.state === "MERGED") ? "merged, more to come" : "closed"}`
       : delivered ? "Task completed" : checked ? "Preparing the pull request" : folder === "blocked" ? "Waits for a passing check" : "Marks the pull request ready",
   });
-  const closed = folder === "completed" || merged;
   steps.push({
     id: "review", name: "Follow review", state: closed ? "done" : delivered ? "working" : "todo",
     sub: merged ? "Merged" : closed ? "Done" : delivered && open.length === 1 ? pullState(open[0]) : "CI and review comments",
@@ -88,22 +112,20 @@ function tail(data, prs, agents, folder) {
   return steps;
 }
 
-function headline(data, nodes, prs, coordinator, now) {
-  const folder = data.task?.folder, agents = nodes.filter((n) => n.role);
+function headline(data, nodes, is, coordinator) {
+  const { folder, prs, open, ci, judge } = is, agents = nodes.filter((n) => n.role);
   const asking = agents.filter((n) => n.state === "blocked"), busy = agents.filter((n) => n.state === "working");
-  const judge = agents.findLast((n) => JUDGES.includes(n.role)), rounds = agents.filter((n) => n.red).length;
-  const rows = data.decisions ?? [], last = rows.at(-1);
+  const rounds = agents.filter((n) => n.red).length, rows = data.decisions ?? [], last = rows.at(-1);
+  const verdict = judge?.state === "done" ? `${judge.name}: ${judge.sub.toLowerCase()}.` : "";
+  const pull = is.error ? "Pull requests could not be read, so CI is unknown." : open.length ? `${open.length === 1 ? pullState(open[0]) : `${open.length} pull requests open`}.` : "";
+  const text = [verdict, pull].filter(Boolean).join(" ");
+  const lead = coordinator ? { go: coordinator.address, goLabel: "Go to coordinator" } : {};
   if (folder === "blocked") {
     const row = rows.findLast((r) => /block|stop/i.test(`${r.phase} ${r.decision} ${r.result}`)) ?? last;
     return { status: "blocked", title: rounds && judge?.state === "fail" ? `Stopped after ${plural(rounds, "fix round")}` : "Blocked",
-      text: row ? row.why || row.decision : "The reason is in the task file.", go: coordinator?.address, goLabel: "Go to coordinator" };
+      text: row ? row.why || row.decision : "The reason is in the task file.", ...lead };
   }
   if (folder === "cancelled") return { status: null, title: "Cancelled", text: last?.why || "This task was cancelled." };
-  if (folder === "completed" || (prs.length && prs.every((p) => p.state === "MERGED"))) {
-    const open = prs.filter((p) => p.state === "OPEN");
-    return { status: "done", title: open.length ? "Ready for you to review" : prs.length ? "Merged" : "Completed",
-      text: [judge?.state === "done" ? `${judge.name}: ${judge.sub.toLowerCase()}.` : "The task is completed.", open.length === 1 ? `${pullState(open[0])}.` : ""].filter(Boolean).join(" ") };
-  }
   if (asking.length) return { status: "blocked", title: `${names(asking.map((n) => n.name))} ${asking.length > 1 ? "need" : "needs"} you`,
     text: "The terminal is waiting for an answer.", go: asking[0].terminal, goLabel: "Go to terminal" };
   if (busy.length) {
@@ -113,13 +135,17 @@ function headline(data, nodes, prs, coordinator, now) {
     return { status: "working", title, text: busy.length > 1 ? `${names(busy.map((b) => b.name))} are running.`
       : `${n.name} has been running for ${n.time === "<1m" ? "less than a minute" : n.time}.` };
   }
-  if (coordinator?.status === "blocked") return { status: "blocked", title: "The coordinator needs you", text: "Its terminal is waiting for an answer.",
-    go: coordinator.address, goLabel: "Go to coordinator" };
-  const delivered = nodes.find((n) => n.id === "deliver")?.state === "done";
-  if (delivered) return { status: "done", title: "Ready for you to review", text: `${judge ? `${judge.name}: ${judge.sub.toLowerCase()}. ` : ""}${prs.length === 1 ? pullState(prs[0]) + "." : ""}`.trim() };
+  if (coordinator?.status === "blocked") return { status: "blocked", title: "The coordinator needs you", text: "Its terminal is waiting for an answer.", ...lead };
+  if (is.merged) return { status: "done", title: "Merged", text };
+  if (is.checked || folder === "completed") {
+    if (ci === "failed") return { status: coordinator?.status === "working" ? "working" : null, title: "CI failed", text, ...lead };
+    if (ci === "running") return { status: "working", title: "Waiting for CI", text };
+    if (is.ready) return { status: "done", title: "Ready for you to review", text };
+    if (folder === "completed") return { status: ci === "none" || is.error ? null : "done", title: "Completed", text: text || "The task is completed." };
+    if (ci === "none" || is.error) return { status: null, title: "Checks passed, CI unknown", text, ...lead };
+  }
   if (coordinator?.status === "working") return { status: "working", title: agents.length ? "Choosing the next step" : "Framing the task", text: last?.decision || "The coordinator is working." };
-  return { status: null, title: agents.length ? "No agent is running" : "Not started", text: last?.decision || (agents.length ? "" : "The coordinator has not started an agent yet."),
-    go: coordinator?.address, goLabel: "Go to coordinator" };
+  return { status: null, title: agents.length ? "No agent is running" : "Not started", text: last?.decision || (agents.length ? "" : "The coordinator has not started an agent yet."), ...lead };
 }
 
 function lanes(nodes) {
@@ -158,8 +184,8 @@ function rails(nodes) {
   });
 }
 
-/** data: run.py's `show`. live: {agent id: status} for agents whose terminal still runs. coordinator: {address, status} or null. */
-export function build(data, live = {}, prs = [], coordinator = null, now = data.now) {
+/** data: run.py's `show`. live: {agent id: status} for agents whose terminal still runs. pulls: what `prs` read. coordinator: {address, status} or null. */
+export function build(data, live = {}, pulls = {}, coordinator = null, now = data.now) {
   const task = data.task ?? {}, criteria = task.criteria ?? [];
   const steps = (data.agents ?? []).map((a) => agentNode(a, live, now)).sort((a, b) => a.start - b.start);
   const first = steps[0]?.start;
@@ -180,7 +206,8 @@ export function build(data, live = {}, prs = [], coordinator = null, now = data.
   }
   frame.from = [];
   let previous = follows({ start: Infinity }, nodes).map((n) => n.id);
-  for (const s of tail({ agents: [...(data.agents ?? [])].sort((a, b) => (a.started ?? 0) - (b.started ?? 0)) }, prs, steps, task.folder)) {
+  const is = assess(data, steps, pulls);
+  for (const s of tail(is)) {
     nodes.push({ ...s, start: Infinity, end: Infinity, time: "", list: [], from: previous });
     previous = [s.id];
   }
@@ -191,7 +218,7 @@ export function build(data, live = {}, prs = [], coordinator = null, now = data.
   return {
     nodes, lanes: Math.max(...nodes.map((n) => n.lane)) + 1,
     total: [began != null ? span(stop - began) : "", steps.length ? plural(steps.length, "agent") : ""].filter(Boolean).join(", "),
-    ...headline(data, nodes, prs, coordinator, now),
+    ...headline(data, nodes, is, coordinator),
   };
 }
 

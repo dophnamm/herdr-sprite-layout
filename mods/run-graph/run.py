@@ -112,7 +112,7 @@ def decisions(root, run):
 
 def criterion_lines(text):
     """Lines that open with a criterion number and state PASS or FAIL. Prose that only mentions a verdict is left out."""
-    found = {}
+    found, both = {}, None  # a line that says both is not a verdict
     for line in text.splitlines():
         m = re.match(r"^[\s|>*#-]*(?:\[[ xX]\]\s*)?[*_]*(?:AC|criterion|criteria)?[\s#-]*(\d{1,2})\b[*_]*(.*)$", line, re.I)
         verdict = VERDICT.search(m.group(2)) if m else None
@@ -121,23 +121,40 @@ def criterion_lines(text):
         rest = m.group(2)
         said = plain(rest[: verdict.start()] + " " + rest[verdict.end():].lstrip(" *_:|.,-—–"))
         said = re.sub(r"^[|.):,\s—–-]+|\s*\|\s*", lambda x: "" if x.start() == 0 else ", ", said).strip(" ,")
-        found[int(m.group(1))] = {"n": int(m.group(1)), "ok": verdict.group(1) == "PASS", "text": said}
+        found[int(m.group(1))] = {"n": int(m.group(1)), "ok": both if len(set(VERDICT.findall(rest))) > 1 else verdict.group(1) == "PASS", "text": said}
     return [found[n] for n in sorted(found)]
 
 
-def overall(text, lines):
-    """The verdict a report states, else what its criterion lines add up to, else None."""
-    stated = None
+def blocking_lines(text):
+    """Findings written as `blocking <file>:<line> what`: a fix round starts on each, whatever the criteria say."""
+    found = re.findall(r"^[\s|>*#-]*(?:\d+[.)]\s*)?[*_`]*blocking[*_`]*[\s:|]+(`?[^\s`|]+:\d+.*)$", text, re.I | re.M)
+    return [plain(x) for x in found][:10]
+
+
+def overall(text, lines, blocking):
+    """The verdict a report states or its criteria add up to. None when it states none, or contradicts itself."""
+    final, stated = None, set()
     for line in text.splitlines():
-        m = re.match(r"^[\s|>*#-]*[*_]*(?:(?:overall|final)\s+)?(?:verdict|result|overall)\b[^A-Za-z]{0,12}(?:slice\s+\S+\s*)?(PASS|FAIL)\b", line, re.I)
-        m = m or re.match(r"^[\s>*#-]*[*_]*(PASS|FAIL)(?:ED)?[*_.]*\s*$", line)
-        if m and not re.search(r"PASS\s*(?:/|or)\s*FAIL", line, re.I):
-            stated = m.group(1).upper()
-    if stated:
-        return stated
-    if lines:
-        return "PASS" if all(c["ok"] for c in lines) else "FAIL"
-    return None
+        if re.search(r"PASS\s*(?:/|or)\s*FAIL", line, re.I):
+            continue
+        m = re.match(r"^[\s|>*#-]*[*_]*((?:overall|final)\s+)?(verdict|result|overall)\b[^A-Za-z]{0,12}(?:slice\s+\S+\s*)?(PASS|FAIL)\b", line, re.I)
+        if m:
+            stated.add(m.group(3).upper())
+            if m.group(1) or m.group(2).lower() == "overall":
+                final = m.group(3).upper()
+            continue
+        m = re.match(r"^[\s>*#-]*[*_]*(PASS|FAIL)(?:ED)?[*_.]*\s*$", line)
+        if m:
+            stated.add(m.group(1))
+    said = final or ("FAIL" if "FAIL" in stated else "PASS" if stated else None)
+    results = [c["ok"] for c in lines]
+    if said == "FAIL" or blocking:
+        return "FAIL"
+    if said == "PASS":
+        return None if False in results else "PASS"
+    if False in results:
+        return "FAIL"
+    return "PASS" if results and None not in results else None
 
 
 def summary(text):
@@ -168,8 +185,9 @@ def agents(root, run, rows):
         ended = mtime(report)
         text = read(report) if ended else ""
         lines = criterion_lines(text)
-        verdict = overall(text, lines) if ended else None
-        if ended and not verdict and role in JUDGES:
+        blocking = blocking_lines(text)
+        verdict = overall(text, lines, blocking) if ended else None
+        if ended and not verdict and not lines and role in JUDGES:
             names = {label, "%s-%s" % (role, n)}
             for row in rows:
                 said = " ".join((row["decision"], row["result"]))
@@ -179,7 +197,7 @@ def agents(root, run, rows):
         out.append({
             "id": str(rec.get("name") or label), "label": label, "role": role, "n": n,
             "address": rec.get("address"), "started": number(rec.get("started")), "ended": ended,
-            "report": report if ended else None, "verdict": verdict, "criteria": lines[:40],
+            "report": report if ended else None, "verdict": verdict, "criteria": lines[:40], "blocking": blocking,
             "summary": summary(text),
         })
     return out

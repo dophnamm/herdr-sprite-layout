@@ -31,6 +31,11 @@ async function helper(machine, command, args) {
 
 const unique = (list) => [...new Set(list.filter(Boolean))].sort();
 const isLive = (t) => t.state === "live";
+// Labels leave the machine out; ids and addresses of another machine start with it.
+const inSpace = (t, space) => {
+  const prefix = space.machine ? `${space.machine}/` : "";
+  return (prefix ? t.address.startsWith(prefix) : !t.address.includes("/")) && prefix + t.labels["herdr.space"] === space.id;
+};
 const statusOf = (t) => typeof t?.status === "string" ? t.status : t?.status?.state ?? "idle";
 
 export default class Run extends View {
@@ -58,7 +63,7 @@ export default class Run extends View {
     const shownHere = new Set(mine.map((p) => p.terminal).filter(Boolean));
     const all = terminals().filter(isLive), here = all.filter((t) => shownHere.has(t.address));
     const agents = all.filter((t) => t.labels?.["sf.task"]);
-    const ours = agents.filter((t) => shownHere.has(t.address) || shownHere.has(t.parent) || t.labels["herdr.space"] === space.id);
+    const ours = agents.filter((t) => shownHere.has(t.address) || shownHere.has(t.parent) || inSpace(t, space));
     const argv = ours[0]?.argv ?? [], dir = argv.indexOf("--add-dir");
     const pane = mine.find((p) => p.terminal && p.name === "coordinator") ?? mine.find((p) => p.terminal && p.title === "coordinator");
     const lead = pane && here.find((t) => t.address === pane.terminal);
@@ -126,7 +131,7 @@ export default class Run extends View {
       const t = now.agents.find((x) => x.address === address && x.labels["sf.task"] === data.run);
       if (t) { live[a.id] = statusOf(t); addresses[a.address] = address; }
     }
-    const model = build(data, live, this.pulls[data.run]?.prs, now.coordinator);
+    const model = build(data, live, this.pulls[data.run], now.coordinator);
     for (const n of model.nodes) n.terminal = addresses[n.terminal] ?? n.terminal;
     model.go = addresses[model.go] ?? model.go;
     return model;

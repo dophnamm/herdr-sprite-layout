@@ -44,7 +44,9 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 - It finds the run of a space by the `sf.task` label on its terminals, then by the ticket or task id in the space's name, then by its worktree folder or branch. If none match it says so; it never falls back to the newest run.
 - The factory folder is the `root` prop of the `run` block in the layout, else what a running agent was started with, else `$SF_ROOT`, else `~/Desktop/software-factory`, on the space's machine.
 - A step follows every step that ended before it began. An agent ends when its report is written, so editing an old report later moves its end.
-- A verdict comes from the report: a verdict line, or lines that open with a criterion number and say PASS or FAIL. If there is none, the step says so instead of showing a pass.
+- A verdict comes from the report: a verdict line, or lines that open with a criterion number and say PASS or FAIL. A `blocking file:line` finding counts as a fail. If there is no verdict, or a line says both, the step says so instead of showing a pass.
+- Green means every verdict passed and CI is green on the open pull requests, or they are merged. A failed, running or missing CI, or a `gh` error, never shows green.
+- After Herdr restarts, the dot follows live agents at once; the rest (stopped, waiting for CI, done) may be missing or old until you open Run once.
 - It reads again when an agent starts, stops or changes state, and every 10 seconds while shown (every minute while hidden). Pull requests are read at most once a minute.
 
 ## After a Herdr update
