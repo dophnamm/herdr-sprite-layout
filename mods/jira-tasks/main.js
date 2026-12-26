@@ -6,6 +6,9 @@ import { focused, spaces, panes, terminals, exec, appHome, theme, layout, run, c
 const SCRIPT = () => `${appHome()}/mods/jira-tasks/jira.py`;
 const DATA = "jira-tasks.data"; // {at, site, tasks, error, text}
 const ASK = "jira-tasks.ask"; // when someone last asked for a fresh list
+const REFRESH_WAIT = 10000;
+const PANEL = "jira-tasks.panel"; // width of the open ticket
+const PANEL_WIDTH = 440, PANEL_MIN = 320, LIST_MIN = 320;
 const EVERY = 5 * 60000, UNSET_EVERY = 15000, STALE = 60000;
 const ICON = "mods/jira-tasks/tasks.svg";
 
@@ -35,7 +38,7 @@ async function jira(...args) {
 function ago(ms) {
   if (!ms) return "";
   const m = Math.floor(Math.max(0, Date.now() - ms) / 60000);
-  return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
+  return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : m <= 43200 ? `${Math.floor(m / 1440)}d ago` : `${Math.floor(m / 43200)}mo ago`;
 }
 
 function day(ms) {
@@ -63,6 +66,10 @@ function links() {
 
 const linkOf = (key, list) => list.find((s) => new RegExp(`(^|[^A-Z0-9])${key}(?![0-9])`).test(s.name));
 const tone = (t, state) => ({ blocked: t.ansi9, working: t.ansi12, done: t.ansi2 })[state] ?? t.dim;
+const PRIORITY = { blocker: "ansi9", highest: "ansi9", critical: "ansi9", major: "ansi3", high: "ansi3", medium: "ansi14", normal: "ansi14", minor: "ansi12", low: "ansi12", trivial: "dim", lowest: "dim" };
+const priorityTone = (t, name) => t[PRIORITY[String(name ?? "").trim().toLowerCase()]] ?? t.muted;
+const STATUS = [[/block|hold|reject/i, "ansi9"], [/progress/i, "ansi12"], [/review/i, "ansi13"], [/test|\bqa\b/i, "ansi14"], [/approved|ready/i, "ansi10"]];
+const statusTone = (t, name, category) => t[STATUS.find(([re]) => re.test(name))?.[1]] ?? (category === "indeterminate" ? t.ansi12 : t.muted);
 const pip = (t, state) => div().size(6).flex_none().rounded(3).bg(tone(t, state));
 
 // Statuses keep their Jira names. Work under way comes first, then what has not started.
@@ -186,11 +193,31 @@ export default class Tasks extends View {
       .hover((s) => main ? s.opacity(0.88) : s.bg(t.hover)).on_click(action).child(label);
   }
 
+  badge(label, color) {
+    return h_flex().h(20).px(8).gap(6).flex_none().items_center().rounded(5).bg(`${color}22`).text_color(color)
+      .child(div().size(6).flex_none().rounded(3).bg(color)).child(label);
+  }
+
   goTo(space) { leave(); run("space.select", { id: space.id }); }
 
   note(t, title, text, button) {
     return v_flex().px(18).py(14).gap(6).max_w(460).child(div().text_size(15).child(title))
       .child(div().text_size(12.5).text_color(t.muted).child(text)).when(Boolean(button), (el) => el.child(h_flex().pt(8).child(button)));
+  }
+
+  refresh(cx) {
+    this.asked = Date.now();
+    setShared(ASK, this.asked);
+    cx.timer.after(REFRESH_WAIT, (cx) => cx.notify());
+    cx.notify();
+  }
+
+  refreshButton(t, at) {
+    const busy = (this.asked ?? 0) > (at ?? 0) && Date.now() - this.asked < REFRESH_WAIT;
+    return div().id("tasks-refresh").size(28).flex_none().flex().items_center().justify_center().rounded(7).border_1().border_color(t.border)
+      .cursor_pointer().accessibility_label("Refresh tasks").tooltip(busy ? "Refreshing…" : "Refresh tasks").text_color(busy ? t.accent : t.muted)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => { if (!busy) this.refresh(cx); })
+      .child(svg("mods/jira-tasks/refresh.svg").size(14));
   }
 
   setup() {
@@ -211,7 +238,7 @@ export default class Tasks extends View {
     const run = link?.state ? [pip(t, link.state), div().min_w(0).truncate().text_color(tone(t, link.state)).child(link.text)] : [];
     return this.row(t, wide, [
       div().text_color(t.muted).child(x.key), div().text_size(12.5).truncate().text_color(t.foreground).child(x.title), run,
-      div().text_color(/^(highest|high|critical|blocker)$/i.test(x.priority) ? t.ansi3 : t.muted).child(x.priority), ago(x.updated),
+      div().text_color(priorityTone(t, x.priority)).child(x.priority), ago(x.updated),
     ], h_flex().id(`task-${x.key}`).h(32).flex_none().rounded(7).cursor_pointer().text_size(11.5).text_color(t.muted)
       .border_1().border_color(this.at === x.key && !on ? t.border : on ? t.selected : t.background)
       .when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover)))
@@ -221,6 +248,9 @@ export default class Tasks extends View {
   detail(x, list, t) {
     const link = linkOf(x.key, list), slot = this.details[x.key] ?? {}, d = slot.data;
     const quiet = (text, color = t.muted) => div().text_size(12).text_color(color).child(text);
+    const fact = (label, value) => h_flex().gap(6).child(quiet(label, t.dim)).child(quiet(value, t.foreground));
+    const heading = (label, count) => h_flex().pt(10).pb(4).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(div().text_size(13).text_color(t.accent).child(label)).when(Boolean(count), (el) => el.child(quiet(count, t.dim)));
     const text = (id, md) => div().text_size(12.5).child(TextView.markdown(id, md).selectable());
     return v_flex().size_full().min_h(0)
       .child(h_flex().h(44).flex_none().pl(18).pr(10).items_center().justify_between().text_size(11.5).text_color(t.muted).child(x.key)
@@ -228,15 +258,18 @@ export default class Tasks extends View {
           .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.open = null; cx.notify(); }).child(svg("mods/pane/close.svg").size(13))))
       .child(v_flex().id(`task-body-${x.key}`).flex_1().min_h(0).overflow_y_scrollbar().px(18).pb(18).gap(8)
         .child(div().text_size(16).child(x.title))
-        .child(quiet([x.status, x.priority && `${x.priority} priority`, `updated ${ago(x.updated)}`, `created ${day(x.created)}`, d?.reporter && `by ${d.reporter}`].filter(Boolean).join(", ")))
+        .child(h_flex().flex_wrap().gap(8).items_center().text_size(11.5).child(this.badge(x.status, statusTone(t, x.status, x.category)))
+          .when(Boolean(x.priority), (el) => el.child(this.badge(x.priority, priorityTone(t, x.priority)))))
+        .child(h_flex().flex_wrap().gap(16).child(fact("Updated", ago(x.updated))).child(fact("Created", day(x.created)))
+          .when(Boolean(d?.reporter), (el) => el.child(fact("Reporter", d.reporter))))
         .child(h_flex().my(6).p(11).gap(12).items_center().rounded(8).bg(link?.state ? `${tone(t, link.state)}22` : t.raised)
           .child(v_flex().flex_1().min_w(0).child(div().text_size(12.5).child(link ? link.text : "No space for this ticket"))
             .child(quiet(link ? `Space ${link.name}` : `Name a space ${x.key} to link it here.`)))
           .when(Boolean(link), (el) => el.child(this.button("task-go", "Go to space", true, t, () => this.goTo(link)))))
         .children(slot.error ? [quiet(`Cannot read the ticket: ${slot.error}`, t.ansi9)] : !d ? [quiet("Loading…", t.dim)] : [
-          quiet("Description"), d.description ? text(`task-text-${x.key}`, d.description) : quiet("No description.", t.dim),
-          div().pt(10).child(quiet(d.total > d.comments.length ? `Comments, last ${d.comments.length} of ${d.total}` : "Comments")),
-          ...(d.comments.length ? d.comments.map((c, i) => v_flex().pt(4).gap(1).child(quiet(`${c.by || "Someone"}, ${ago(c.at)}`, t.dim)).child(text(`task-comment-${x.key}-${i}`, c.text)))
+          heading("Description"), d.description ? text(`task-text-${x.key}`, d.description) : quiet("No description.", t.dim),
+          heading("Comments", d.total > d.comments.length ? `last ${d.comments.length} of ${d.total}` : d.total ? `${d.total}` : ""),
+          ...(d.comments.length ? d.comments.map((c, i) => v_flex().pt(4).gap(1).child(h_flex().gap(8).child(quiet(c.by || "Someone", t.ansi12)).child(quiet(ago(c.at), t.dim))).child(text(`task-comment-${x.key}-${i}`, c.text)))
             : [quiet("No comments.", t.dim)]),
         ]))
       .child(h_flex().flex_none().px(18).py(11).gap(8).border_t(1).border_color(t.border)
@@ -244,10 +277,44 @@ export default class Tasks extends View {
         .child(this.button("task-copy", this.copied === x.key ? "Copied" : "Copy key", false, t, (_e, cx) => { cx.write_to_clipboard(x.key); this.copied = x.key; cx.notify(); })));
   }
 
+  panelWidth(width) {
+    const saved = this.drag?.width ?? shared(PANEL) ?? PANEL_WIDTH;
+    return Math.round(Math.max(PANEL_MIN, Math.min(width - LIST_MIN, saved)));
+  }
+
+  endDrag(cx) {
+    if (!this.drag) return;
+    const { width, moved } = this.drag;
+    if (moved) setShared(PANEL, width);
+    this.drag = null;
+    cx.notify();
+  }
+
+  handleBar(t, width, panel) {
+    return h_flex().id("task-resize").w(7).h_full().flex_none().cursor_col_resize().border_l(1).border_color(this.drag ? t.accent : t.border)
+      .hover((s) => s.border_color(t.accent))
+      .on_mouse_down("left", (e, cx) => {
+        cx.stop_propagation();
+        if (e.click_count === 2) { this.drag = null; setShared(PANEL, PANEL_WIDTH); }
+        else this.drag = { x: e.position.x, from: panel, width: panel, moved: false };
+        cx.notify();
+      })
+      .on_window_mouse_move((e, cx) => {
+        if (!this.drag) return;
+        if (e.pressed_button !== "left") return this.endDrag(cx);
+        const next = this.drag.from + (this.drag.x - e.position.x) / settings().zoom;
+        this.drag.width = Math.round(Math.max(PANEL_MIN, Math.min(width - LIST_MIN, next)));
+        this.drag.moved = true;
+        cx.notify();
+      })
+      .on_window_mouse_up("left", (_e, cx) => this.endDrag(cx));
+  }
+
   renderView(t) {
     const data = shared(DATA) ?? {}, tasks = data.tasks, list = links();
     const width = (this.width ?? 1100) / settings().zoom, shown = tasks?.find((x) => x.key === this.open);
-    const cover = shown && width < 760, side = shown && !cover, wide = width - (side ? 440 : 0) >= 720;
+    const cover = shown && width < 760, side = shown && !cover, panel = this.panelWidth(width), wide = width - (side ? panel : 0) >= 720;
+    if (!side) this.drag = null;
     const trouble = data.error && { offline: "Jira unreachable", auth: "Jira refused the token" }[data.error] || data.text;
     const fresh = trouble && data.error ? `${trouble}${data.at ? `, list from ${ago(data.at)}` : ""}` : data.at ? `Updated ${ago(data.at)}` : "";
     const found = this.found();
@@ -260,7 +327,7 @@ export default class Tasks extends View {
       : v_flex().id("tasks-list").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll).px(10).pb(16)
         .child(this.row(t, wide, ["Ticket", "Title", wide ? ["Run"] : [], "Priority", "Updated"], h_flex().h(24).flex_none().text_size(11.5).text_color(t.dim)))
         .children(found.flatMap(([status, items]) => [
-          h_flex().px(8).pt(14).pb(5).gap(8).flex_none().text_size(11.5).text_color(t.muted).child(status).child(div().text_color(t.dim).child(`${items.length}`)),
+          h_flex().px(8).pt(14).pb(5).gap(8).flex_none().text_size(11.5).items_center().child(this.badge(status, statusTone(t, status, items[0].category))).child(div().text_color(t.dim).child(`${items.length}`)),
           ...items.map((x) => this.task(x, wide, list, t)),
         ]));
     return h_flex().id("tasks-view").size_full().min_h(0).items_start().bg(t.background).text_color(t.foreground).track_focus(this.handle)
@@ -269,13 +336,15 @@ export default class Tasks extends View {
         .child(h_flex().flex_none().px(18).pt(13).pb(10).gap(12).items_center()
           .child(div().text_size(16).child("Tasks"))
           .child(div().id("tasks-fresh").min_w(0).truncate().text_size(11.5).text_color(trouble && data.error !== "setup" ? t.ansi9 : t.dim).cursor_pointer().tooltip("Refresh")
-            .hover((s) => s.text_color(t.foreground)).on_click(() => setShared(ASK, Date.now())).child(data.error === "setup" ? "" : fresh))
+            .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.refresh(cx)).child(data.error === "setup" ? "" : fresh))
           .child(div().flex_1())
           .when(data.error === "auth" && Boolean(tasks), (row) => row.child(setup))
           .when(Boolean(tasks?.length), (row) => row.child(div().id("tasks-search").w(wide ? 220 : 150).h(28).px(10).flex_none().flex().items_center().rounded(7).border_1()
-            .border_color(this.typing ? t.accent : t.border).cursor_text().child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground)))))
+            .border_color(this.typing ? t.accent : t.border).cursor_text().child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground))))
+          .when(data.error !== "setup", (row) => row.child(this.refreshButton(t, data.at))))
         .child(content)))
-      .when(Boolean(shown), (el) => el.child(div().h_full().when(cover, (d) => d.w_full()).when(!cover, (d) => d.w(440).flex_none().border_l(1).border_color(t.border))
+      .when(Boolean(side), (el) => el.child(this.handleBar(t, width, panel)))
+      .when(Boolean(shown), (el) => el.child(div().h_full().when(cover, (d) => d.w_full()).when(!cover, (d) => d.w(panel - 7).flex_none())
         .child(this.detail(shown, list, t))));
   }
 
