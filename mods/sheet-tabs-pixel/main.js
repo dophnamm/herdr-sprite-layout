@@ -1,6 +1,6 @@
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
+import { spaces, panes, terminals, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
 
 // A working Claude cycles the glyphs Claude Code shows while it works, in Claude's orange, in a
@@ -244,7 +244,7 @@ export default class Tabs extends View {
       this.selectedIndex = active;
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
-    const enabled = ["files", "changes", "history"].filter(id => Boolean(findNode(root, id)));
+    const enabled = ["files", "changes", "history", "run"].filter(id => Boolean(findNode(root, id)));
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
@@ -255,7 +255,7 @@ export default class Tabs extends View {
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
-    const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0) + (enabled.includes("history") ? 82 : 0);
+    const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0) + (enabled.includes("history") ? 82 : 0) + (enabled.includes("run") ? 72 : 0);
     const iconWidths = enabled.length * 32;
     const panelLabels = tabRoom >= 110 + panelWidths;
     const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
@@ -339,14 +339,22 @@ export default class Tabs extends View {
       .child(globalThis.window.paint_path(rect, Background.linear_gradient(side === "left" ? 270 : 90, `${t.chrome}00`, t.chrome)).absolute().top(0).left(0).size_full());
     const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
     this.syncPanel(space, panel, body, enabled, cx);
-    const panelButton = (id, label, icon) => {
+    const panelButton = (id, label, icon, pip) => {
       const on = panel && !panel.hidden && body?.active === id;
       return h_flex().id(`panel-${id}`).h(28).px(9).gap(6).flex_none().items_center().rounded(7)
         .accessibility_label(label).when(!panelLabels, el => el.tooltip(label))
         .text_size(12.5).when(on, el => el.bg(t.selected)).text_color(on ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
-        .on_click((_e, cx) => this.choosePanel(space, on ? null : id, cx)).child(svg(icon).size(14)).when(panelLabels, el => el.child(label));
+        .on_click((_e, cx) => this.choosePanel(space, on ? null : id, cx)).child(svg(icon).size(14)).when(panelLabels, el => el.child(label))
+        .when(Boolean(pip), el => el.child(div().size(6).flex_none().rounded(3).bg(pip)));
     };
+    // Live agents of a run speak for themselves; between agents the Run panel's last word stands.
+    const spaceTerminals = new Set(allPanes.filter(p => space?.tabs.some(tab => tab.id === p.tab)).map(p => p.terminal).filter(Boolean));
+    const runMachine = space?.machine ? `${space.machine}/` : "";
+    const runAgents = enabled.includes("run") ? terminals().filter(term => term.state === "live" && term.labels?.["sf.task"]
+      && (spaceTerminals.has(term.address) || spaceTerminals.has(term.parent) || (term.address.startsWith(runMachine) && runMachine + term.labels["herdr.space"] === space?.id))).map(term => term.status) : [];
+    const runState = runAgents.includes("blocked") ? "blocked" : runAgents.includes("working") ? "working" : shared("run-graph.states")?.[space?.id];
+    const runPip = { blocked: t.ansi9, working: t.ansi12, done: t.ansi2 }[runState];
     const windowIcon = name => svg(`mods/tabs/win-${name}.svg`).size(windows && !compact ? 16 : 14);
     const captionSize = compact ? 20 : windows ? 28 : 22;
     return h_flex().id("sheet-tab-row").relative().size_full().min_w(0).pl(left).pr(right)
@@ -378,6 +386,7 @@ export default class Tabs extends View {
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
         .when(panelIcons && enabled.includes("history"), el => el.child(panelButton("history", "History", "mods/history-tools/history.svg")))
+        .when(panelIcons && enabled.includes("run"), el => el.child(panelButton("run", "Run", "mods/run-graph/run.svg", runPip)))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
           .child(button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, captionSize))
