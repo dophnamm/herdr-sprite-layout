@@ -374,6 +374,16 @@
                               "bare": true
                             }
                           }
+                        },
+                        {
+                          "id": "run",
+                          "type": "block",
+                          "content": {
+                            "mod": "run-graph",
+                            "props": {
+                              "bare": true
+                            }
+                          }
                         }
                       ],
                       "active": "history"
