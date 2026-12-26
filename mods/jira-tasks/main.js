@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
-import { spaces, panes, terminals, exec, appHome, theme, layout, run, checking, props, shared, setShared, settings, window, nextCommand } from "herdr";
+import { v_flex, h_flex, ScrollHandle, InputState, Input, TextView } from "gpui-base";
+import { focused, spaces, panes, terminals, exec, appHome, theme, layout, run, checking, props, shared, setShared, settings, window, nextCommand } from "herdr";
 
 // Two copies: the sidebar row ({part: "item"}) reads Jira and shares the list, the view draws it.
 const SCRIPT = () => `${appHome()}/mods/jira-tasks/jira.py`;
@@ -20,6 +20,11 @@ function findNode(node, id) {
 
 const showing = () => findNode(layout(), "sheet-body")?.active === "tasks";
 const show = (child) => run("layout.select", { stack: "sheet-body", child });
+const leave = () => {
+  show("main");
+  const pane = focused()?.pane;
+  if (pane) run("pane.focus", { pane });
+};
 
 async function jira(...args) {
   const r = await exec("python3", [SCRIPT(), ...args], { timeout: 120000 });
@@ -77,12 +82,12 @@ export default class Tasks extends View {
       cx.timer.every(UNSET_EVERY, (cx) => {
         const data = shared(DATA);
         if (window()?.visible === false) return;
-        if (data?.error === "setup" || Date.now() - (this.tried ?? 0) >= EVERY) this.read(cx);
+        if (data?.error === "setup" || (shared(ASK) ?? 0) > (this.tried ?? 0) || Date.now() - (this.tried ?? 0) >= EVERY) this.read(cx);
       });
       return;
     }
     this.open = null; this.details = {}; this.query = ""; this.typing = false;
-    this.handle = cx.focus_handle();
+    this.handle = cx.focus_handle(); this.scroll = ScrollHandle.new();
     this.input = InputState.new({ placeholder: "Search tasks" });
     this.input.on("change", (_e, cx) => { this.query = this.input.value(); cx.notify(); });
     this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
@@ -155,14 +160,24 @@ export default class Tasks extends View {
     if (e.key === "escape") {
       if (this.typing) this.handle.focus();
       else if (this.open) this.open = null;
-      else show("main");
+      else leave();
     } else if (this.typing) return;
     else if (e.key === "down") this.at = flat[Math.min(flat.length - 1, i + 1)]?.key;
     else if (e.key === "up") this.at = flat[Math.max(0, i - 1)]?.key;
     else if (e.key === "enter" && flat[i]) this.toggle(flat[i], cx);
     else return;
+    this.reveal();
     cx.stop_propagation();
     cx.notify();
+  }
+
+  // The list's children: the column titles, then each status and its tickets.
+  reveal() {
+    let i = 0;
+    for (const [, items] of this.found()) {
+      i++;
+      for (const x of items) if (++i && x.key === this.at) return this.scroll.scroll_to_item(i);
+    }
   }
 
   button(id, label, main, t, action) {
@@ -171,7 +186,7 @@ export default class Tasks extends View {
       .hover((s) => main ? s.opacity(0.88) : s.bg(t.hover)).on_click(action).child(label);
   }
 
-  goTo(space) { run("space.select", { id: space.id }); show("main"); }
+  goTo(space) { leave(); run("space.select", { id: space.id }); }
 
   note(t, title, text, button) {
     return v_flex().px(18).py(14).gap(6).max_w(460).child(div().text_size(15).child(title))
@@ -179,8 +194,8 @@ export default class Tasks extends View {
   }
 
   setup() {
+    leave();
     run("tab.new", { name: "Jira setup", argv: ["python3", SCRIPT(), "setup"] });
-    show("main");
   }
 
   // Column widths shared by the titles and the rows; a narrow list keeps the key, title and dot.
@@ -237,12 +252,12 @@ export default class Tasks extends View {
     const fresh = trouble && data.error ? `${trouble}${data.at ? `, list from ${ago(data.at)}` : ""}` : data.at ? `Updated ${ago(data.at)}` : "";
     const found = this.found();
     const setup = this.button("tasks-setup", "Set up Jira", true, t, () => this.setup());
-    const content = data.error === "setup" ? this.note(t, "Connect to Jira", "It asks for your Jira address, email and an API token in a new tab. They stay in a file on this computer that only you can read, and Herdr only reads from Jira.", setup)
+    const content = data.error === "setup" ? this.note(t, "Connect to Jira", "It asks for your Jira address, email and an API token (the plain kind, without scopes) in a new tab. They stay in a file on this computer that only you can read, and Herdr only reads from Jira.", setup)
       : data.error === "auth" && !tasks ? this.note(t, "Jira refused the token", "It may have expired. Set it up again with a new one.", setup)
       : !tasks ? this.note(t, data.error ? "Cannot read Jira" : "Loading tickets…", data.text ?? "")
       : !tasks.length ? this.note(t, "No open tickets", "Tickets assigned to you in Jira show up here.")
       : !found.length ? this.note(t, `Nothing matches "${this.query.trim()}"`, "Search looks at ticket keys and titles.")
-      : v_flex().id("tasks-list").flex_1().min_h(0).overflow_y_scrollbar().px(10).pb(16)
+      : v_flex().id("tasks-list").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll).px(10).pb(16)
         .child(this.row(t, wide, ["Ticket", "Title", wide ? ["Run"] : [], "Priority", "Updated"], h_flex().h(24).flex_none().text_size(11.5).text_color(t.dim)))
         .children(found.flatMap(([status, items]) => [
           h_flex().px(8).pt(14).pb(5).gap(8).flex_none().text_size(11.5).text_color(t.muted).child(status).child(div().text_color(t.dim).child(`${items.length}`)),

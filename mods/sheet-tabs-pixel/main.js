@@ -224,20 +224,19 @@ export default class Tabs extends View {
     const t = theme();
     if (this.menu) return this.renderMenu(t);
     const space = spaces().find(p => p.active);
-    // Shortcuts and commands can show another space or tab too: the Tasks view gives way to it.
-    const tasks = onTasks(), place = `${space?.id}|${space?.tabs.find(tab => tab.active)?.id}`;
-    if (tasks && this.wasTasks && place !== this.place) leaveTasks();
-    // The keyboard goes with the view: to Tasks when it opens (it watches this value), back to the pane when it closes.
-    if (!checking() && tasks !== Boolean(this.wasTasks)) cx.timer.after(0, () => {
-      if (tasks) setShared("jira-tasks.shown", Date.now());
-      else run("pane.focus", { pane: focused()?.pane ?? undefined });
-    });
+    const allPanes = panes();
+    // Shortcuts and commands can show another space, tab or pane too: the Tasks view gives way to it.
+    // Not when the old one is gone, though: an agent that closes its terminal must not close Tasks.
+    const tasks = onTasks(), was = this.place;
+    const place = this.place = { tab: space?.tabs.find(tab => tab.active)?.id, pane: focused()?.pane ?? was?.pane };
+    const moved = tasks && this.wasTasks && (place.tab !== was.tab || place.pane !== was.pane);
+    const chosen = moved && spaces().some(s => s.tabs.some(tab => tab.id === was.tab)) && allPanes.some(p => p.pane === was.pane);
+    // The Tasks view watches this value to take the keyboard: when it opens, and when a pane took it by itself.
+    if (tasks && !checking() && (moved || !this.wasTasks)) cx.timer.after(chosen ? 0 : 50, () => chosen ? leaveTasks() : setShared("jira-tasks.shown", Date.now()));
     this.wasTasks = tasks;
-    this.place = place;
     const shown = tasks ? [] : space?.tabs ?? [];
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
-    const allPanes = panes();
     const root = layout(), sidebar = findNode(root, SIDEBAR.id), w = window();
     rememberWidth(root, sidebar);
     this.syncSidebar(sidebar);

@@ -91,6 +91,8 @@ def tickets():
         token = page.get("nextPageToken")
         if not token or page.get("isLast"):
             break
+    if not out:
+        get("myself")  # search may answer a refused sign-in with an empty list; this one says 401
     return {"site": site(FILE), "tasks": out}
 
 
@@ -196,7 +198,7 @@ def issue(key):
 
 
 def setup():
-    print("Connect Herdr to Jira\n\nMake a token at https://id.atlassian.com/manage-profile/security/api-tokens\n")
+    print("Connect Herdr to Jira\n\nMake a token at https://id.atlassian.com/manage-profile/security/api-tokens\n(\"Create API token\", not the one with scopes)\n")
     host = re.sub(r"^https?://|/.*$", "", input("Jira address (name.atlassian.net): ").strip())
     email = input("Email: ").strip()
     token = getpass.getpass("API token (hidden): ").strip()

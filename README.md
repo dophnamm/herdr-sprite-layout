@@ -53,7 +53,7 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 
 ## Tasks
 
-- Open Tasks and press **Set up Jira**, or run `python3 ~/.config/herdr-app/mods/jira-tasks/jira.py setup`. It asks for the address (Jira Cloud), your email and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens), tries them, then saves them in `~/.config/herdr-jira/netrc`, readable by you only. Delete that file to sign out.
+- Open Tasks and press **Set up Jira**, or run `python3 ~/.config/herdr-app/mods/jira-tasks/jira.py setup`. It asks for the address (Jira Cloud), your email and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) (plain **Create API token**, not the one with scopes), tries them, then saves them in `~/.config/herdr-jira/netrc`, readable by you only. Delete that file to sign out.
 - It only sends GET requests, from the computer the Herdr window runs on, every 5 minutes and when you open Tasks or click the time beside its title. The last list is kept in Herdr's `shared.json`, so it still shows when Jira is unreachable.
 - A ticket belongs to the space whose name holds its key.
 - Keys: up and down, enter to open or close a ticket, escape to go back.
@@ -68,7 +68,7 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 - `sheet-side-pixel/main.js`: no `search()` and no search row in `top()` and `spaceList()`, no count in `agentsTitle()`, no `footer()` and no `"foot"` case. `menus.js` keeps the shipped `machines()` menu, which nothing opens any more.
 - `layouts/main-sprites.json`, when you re-clone the layout: the `sidebar-top` and `agents` blocks' mod and the removed `sidebar-footer` block.
 - `sheet-tabs-pixel/main.js`: the `enabled` list, the panel widths, the History and Run buttons, the Run dot (`runPip`), `CLAUDE_FRAMES` in place of the spinner for a working Claude, and `sheet-tabs-pixel` in the foot SVG paths and the hidden-tabs popup.
-- Tasks, in both clones: `onTasks()` / `leaveTasks()` in `sidebar.js`. `leaveTasks()` goes in the space, terminal and agent clicks of `sheet-side-pixel`; `sheet-tabs-pixel/main.js` shows the Tasks tab and hands the keyboard over at the top of `render()`. In the layout, the `sheet-body` stack holds `main` and `tasks`, and `sidebar-tasks` sits under `sidebar-top`.
+- Tasks, in both clones: `onTasks()` / `leaveTasks()` in `sidebar.js`. `leaveTasks()` goes in the space, terminal and agent clicks of `sheet-side-pixel`; `sheet-tabs-pixel/main.js` shows the Tasks tab and watches the shown place at the top of `render()`. In the layout, the `sheet-body` stack holds `main` and `tasks`, and `sidebar-tasks` sits under `sidebar-top`.
 - `sheet-pane-pixel/main.js` (cloned from Herdr 0.1.21's `sheet-pane`): `CLAUDE_FRAMES` in place of the spinner for a working Claude.
 - `files-pixel/main.js` (cloned from Herdr 0.1.21's `files`): `fileIcon()` / `folderIcon()` drawn with `image()` in `rows()`, `this.markdown` in `show()`, `follow()` for links, and the Source / Preview button and `TextView.markdown` in `render()`.
 - Give the glyph cell a fixed width and no `line_height(n)`: a bare number there is read as rems, which pushes the glyph out of a tab.

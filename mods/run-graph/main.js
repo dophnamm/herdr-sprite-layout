@@ -29,6 +29,12 @@ async function helper(machine, command, args) {
   return JSON.parse(r.stdout);
 }
 
+// The Tasks view may cover the terminals.
+const goTo = (terminal) => {
+  if (findNode(layout(), "sheet-body")?.active === "tasks") run("layout.select", { stack: "sheet-body", child: "main" });
+  run("agent.focus", { terminal });
+};
+
 const unique = (list) => [...new Set(list.filter(Boolean))].sort();
 const isLive = (t) => t.state === "live";
 // Labels leave the machine out; ids and addresses of another machine start with it.
@@ -208,7 +214,7 @@ export default class Run extends View {
           .when(Boolean(c.state), (row) => row.child(div().pt(2).flex_none().child(this.mark(c.state, t, 12))))
           .child(div().flex_1().min_w(0).child(c.text))))
         .when(Boolean(n.terminal || n.report), (box) => box.child(h_flex().flex_wrap().gap(6).pt(3)
-          .when(Boolean(n.terminal), (row) => row.child(this.button(`run-go-${n.id}`, "Go to terminal", false, t, () => run("agent.focus", { terminal: n.terminal }))))
+          .when(Boolean(n.terminal), (row) => row.child(this.button(`run-go-${n.id}`, "Go to terminal", false, t, () => goTo(n.terminal))))
           .when(Boolean(n.report), (row) => row.child(this.button(`run-report-${n.id}`, "Open report", false, t, (_e, cx) => this.openReport(n, cx))))))));
   }
 
@@ -266,7 +272,7 @@ export default class Run extends View {
       .child(v_flex().flex_none().px(14).pt(8).pb(13).gap(4).border_b(1).border_color(t.border).when(m.status === "blocked", (el) => el.bg(`${t.ansi9}1c`))
         .child(div().text_size(15.5).child(m.title))
         .when(Boolean(m.text), (el) => el.child(div().text_size(12).text_color(t.muted).child(m.text)))
-        .when(Boolean(m.go), (el) => el.child(h_flex().pt(6).child(this.button("run-go", m.goLabel, m.status === "blocked", t, () => run("agent.focus", { terminal: m.go }))))))
+        .when(Boolean(m.go), (el) => el.child(h_flex().pt(6).child(this.button("run-go", m.goLabel, m.status === "blocked", t, () => goTo(m.go))))))
       .child(v_flex().id("run-graph").flex_1().min_h(0).overflow_y_scrollbar().px(6).pt(6).pb(12)
         .children(m.nodes.map((n) => this.node(n, m.lanes, t))))
       .when(Boolean(pulls.prs.length || pulls.error), (el) => el.child(v_flex().flex_none().border_t(1).border_color(t.border)

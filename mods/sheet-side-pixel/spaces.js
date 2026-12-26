@@ -586,7 +586,7 @@ export class SpaceList {
         if (from !== null && over === w.id && from !== w.id) {
           const index = spaces().findIndex(s => s.id === w.id);
           if (index !== -1) run("space.move", { id: from, index: index + 1 });
-        } else if (from === w.id) { run("space.select", { id: w.id }); leaveTasks(); }
+        } else if (from === w.id) { leaveTasks(); run("space.select", { id: w.id }); }
         cx.notify();
       })
       .on_mouse_down("right", () => this.menu(w))
@@ -632,7 +632,7 @@ export class SpaceList {
       .items_center()
       .when(w.active && !onTasks(), (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
-      .on_click(() => { run("space.select", { id: w.id }); leaveTasks(); })
+      .on_click(() => { leaveTasks(); run("space.select", { id: w.id }); })
       .on_mouse_down("right", () => this.menu(w))
       .tooltip(w.name)
       .child(this.spriteMark(w, fill))

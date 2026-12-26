@@ -243,7 +243,7 @@ export class AgentList {
     const pic = k.program?.key === "claude" ? image("pixel-icons/claude-asterisk.svg").size(14).flex_none() : appIcon(k.program, 14, t);
     return h_flex().id(`helper-${parent}-${k.address}`).h(26).pl(15).pr(8).rounded(7).flex_none().items_center()
       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(team ? t.foreground + "0f" : t.hover)).cursor_pointer()
-      .on_click(() => { leaveTasks(); run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }); })
+      .on_click(() => { if (listed.has(k.address)) leaveTasks(); run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }); })
       .children(lines.map((line, i) => v_flex().self_start().w(9).h(26).mr(i === lines.length - 1 ? 6 : 13).flex_none()
         .child(div().h(13).flex_none()
           .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
