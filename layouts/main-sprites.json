@@ -241,6 +241,19 @@
           }
         },
         {
+          "id": "sidebar-pull-requests",
+          "type": "block",
+          "size": {
+            "px": 32
+          },
+          "content": {
+            "mod": "pull-requests",
+            "props": {
+              "part": "item"
+            }
+          }
+        },
+        {
           "id": "sidebar-lists",
           "type": "column",
           "children": [
@@ -359,6 +372,13 @@
                       "type": "block",
                       "content": {
                         "mod": "jira-tasks"
+                      }
+                    },
+                    {
+                      "id": "pull-requests",
+                      "type": "block",
+                      "content": {
+                        "mod": "pull-requests"
                       }
                     }
                   ],
