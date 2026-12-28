@@ -29,9 +29,9 @@ async function helper(machine, command, args) {
   return JSON.parse(r.stdout);
 }
 
-// The Tasks view may cover the terminals.
+// Tasks or Pull Requests may cover the terminals.
 const goTo = (terminal) => {
-  if (findNode(layout(), "sheet-body")?.active === "tasks") run("layout.select", { stack: "sheet-body", child: "main" });
+  if ((findNode(layout(), "sheet-body")?.active ?? "main") !== "main") run("layout.select", { stack: "sheet-body", child: "main" });
   run("agent.focus", { terminal });
 };
 

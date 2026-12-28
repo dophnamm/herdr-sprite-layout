@@ -35,11 +35,14 @@ export function findNode(node, id) {
   return null;
 }
 
-// The Tasks view covers the terminals; showing a space, tab or pane brings them back.
-export const onTasks = () => findNode(layout(), "sheet-body")?.active === "tasks";
+// Tasks and Pull Requests cover the terminals; showing a space, tab or pane brings them back.
+export const openView = () => {
+  const active = findNode(layout(), "sheet-body")?.active;
+  return active && active !== "main" ? active : null;
+};
 // Call it before the command that shows something else, so that command has the last say on the keyboard.
-export const leaveTasks = () => {
-  if (!onTasks()) return;
+export const leaveView = () => {
+  if (!openView()) return;
   run("layout.select", { stack: "sheet-body", child: "main" });
   const pane = focused()?.pane;
   if (pane) run("pane.focus", { pane });
