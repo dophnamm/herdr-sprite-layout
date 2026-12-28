@@ -35,7 +35,7 @@ export function findNode(node, id) {
   return null;
 }
 
-// Tasks and Pull Requests cover the terminals; showing a space, tab or pane brings them back.
+// Tickets and Pull Requests cover the terminals; showing a space, tab or pane brings them back.
 export const openView = () => {
   const active = findNode(layout(), "sheet-body")?.active;
   return active && active !== "main" ? active : null;

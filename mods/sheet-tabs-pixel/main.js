@@ -11,7 +11,7 @@ const CLAUDE_FRAMES = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "�
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 const TAB_HEIGHT = 35;
-const VIEWS = { tasks: { name: "Tasks", mod: "jira-tasks", icon: "tasks" }, "pull-requests": { name: "Pull Requests", mod: "pull-requests", icon: "pull-requests" } };
+const VIEWS = { tasks: { name: "Tickets", mod: "jira-tasks", icon: "tasks" }, "pull-requests": { name: "Pull Requests", mod: "pull-requests", icon: "pull-requests" } };
 
 // A tab Herdr named (unnamed, or after its program) follows its agent's live
 // title, as the agents list does; a name the person gave stays.
@@ -226,7 +226,7 @@ export default class Tabs extends View {
     if (this.menu) return this.renderMenu(t);
     const space = spaces().find(p => p.active);
     const allPanes = panes();
-    // Shortcuts and commands can show another space, tab or pane too: Tasks or Pull Requests gives way to it.
+    // Shortcuts and commands can show another space, tab or pane too: Tickets or Pull Requests gives way to it.
     // Not when the old one is gone, though: an agent that closes its terminal must not close the view.
     const view = openView(), was = this.place;
     const place = this.place = { tab: space?.tabs.find(tab => tab.active)?.id, pane: focused()?.pane ?? was?.pane };

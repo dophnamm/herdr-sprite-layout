@@ -1,4 +1,4 @@
-"""Reads your Jira tickets for the Tasks view, through curl. Only ever sends GET requests.
+"""Reads your Jira tickets for the Tickets view, through curl. Only ever sends GET requests.
 
 jira.py list          open tickets assigned to you
 jira.py issue <key>   one ticket's description and last comments, as Markdown
@@ -218,7 +218,7 @@ def setup():
         print("\n%s. Nothing was saved." % p.text)
         return 1
     os.replace(draft, FILE)
-    print("\nConnected as %s. Your tickets show up in Tasks within a few seconds." % (me.get("displayName") or email))
+    print("\nConnected as %s. Your tickets show up in Tickets within a few seconds." % (me.get("displayName") or email))
     return 0
 
 

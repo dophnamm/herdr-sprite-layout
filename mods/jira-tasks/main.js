@@ -80,7 +80,7 @@ function groups(tasks) {
   return [...by].sort((a, b) => rank(a) - rank(b) || a[0].localeCompare(b[0]));
 }
 
-export default class Tasks extends View {
+export default class Tickets extends View {
   init(_props, cx) {
     this.part = props()?.part === "item" ? "item" : "view";
     if (this.part === "item") {
@@ -95,7 +95,7 @@ export default class Tasks extends View {
     }
     this.open = null; this.details = {}; this.query = ""; this.typing = false;
     this.handle = cx.focus_handle(); this.scroll = ScrollHandle.new();
-    this.input = InputState.new({ placeholder: "Search tasks" });
+    this.input = InputState.new({ placeholder: "Search tickets" });
     this.input.on("change", (_e, cx) => { this.query = this.input.value(); cx.notify(); });
     this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
     this.input.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
@@ -128,11 +128,11 @@ export default class Tasks extends View {
     const states = (tasks ?? []).map((x) => linkOf(x.key, list)?.state), state = states.includes("blocked") ? "blocked" : null;
     return h_flex().size_full().px(narrow ? 0 : 8).items_center().when(narrow, (el) => el.justify_center())
       .child(h_flex().id("tasks-item").h(30).px(8).gap(9).items_center().rounded(7).cursor_pointer().text_size(13).when(!narrow, (el) => el.w_full())
-        .accessibility_label("Tasks").when(narrow, (el) => el.tooltip("Tasks"))
+        .accessibility_label("Tickets").when(narrow, (el) => el.tooltip("Tickets"))
         .text_color(on ? t.foreground : t.muted).when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover)))
         .on_click(() => { show("tasks"); if (Date.now() - (this.tried ?? 0) > STALE) setShared(ASK, Date.now()); })
         .child(svg(ICON).size(16).flex_none())
-        .when(!narrow, (el) => el.child(div().flex_1().min_w(0).truncate().child("Tasks")))
+        .when(!narrow, (el) => el.child(div().flex_1().min_w(0).truncate().child("Tickets")))
         .when(Boolean(state), (el) => el.child(pip(t, state)))
         .when(!narrow && Boolean(tasks), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(`${tasks.length}`))));
   }
@@ -215,7 +215,7 @@ export default class Tasks extends View {
   refreshButton(t, at) {
     const busy = (this.asked ?? 0) > (at ?? 0) && Date.now() - this.asked < REFRESH_WAIT;
     return div().id("tasks-refresh").size(28).flex_none().flex().items_center().justify_center().rounded(7).border_1().border_color(t.border)
-      .cursor_pointer().accessibility_label("Refresh tasks").tooltip(busy ? "Refreshing…" : "Refresh tasks").text_color(busy ? t.accent : t.muted)
+      .cursor_pointer().accessibility_label("Refresh tickets").tooltip(busy ? "Refreshing…" : "Refresh tickets").text_color(busy ? t.accent : t.muted)
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => { if (!busy) this.refresh(cx); })
       .child(svg("mods/jira-tasks/refresh.svg").size(14));
   }
@@ -334,7 +334,7 @@ export default class Tasks extends View {
       .on_key_down((e, cx) => this.key(e, cx)).on_size_change(({ width }, cx) => { if (width !== this.width) { this.width = width; cx.notify(); } })
       .when(!cover, (el) => el.child(v_flex().flex_1().min_w(0).h_full().min_h(0)
         .child(h_flex().flex_none().px(18).pt(13).pb(10).gap(12).items_center()
-          .child(div().text_size(16).child("Tasks"))
+          .child(div().text_size(16).child("Tickets"))
           .child(div().id("tasks-fresh").min_w(0).truncate().text_size(11.5).text_color(trouble && data.error !== "setup" ? t.ansi9 : t.dim).cursor_pointer().tooltip("Refresh")
             .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.refresh(cx)).child(data.error === "setup" ? "" : fresh))
           .child(div().flex_1())
