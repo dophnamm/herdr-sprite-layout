@@ -173,7 +173,7 @@ export default class PullRequests extends View {
       : v_flex().id("pull-requests-list").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll).px(10).pb(16)
         .child(this.row(wide, ["Number", div().flex_1().min_w(0).child("Title"), wide ? "Review" : "", wide ? "CI" : "", "Updated"], h_flex().h(24).flex_none().text_size(11.5).text_color(t.dim)))
         .children(found.flatMap(([repo, items]) => [
-          h_flex().px(8).pt(14).pb(5).gap(8).flex_none().text_size(11.5).items_center().child(this.badge(repo, t.muted)).child(div().text_color(t.dim).child(`${items.length}`)),
+          h_flex().px(8).pt(14).pb(5).gap(8).flex_none().text_size(11.5).items_center().child(this.badge(repo, t.ansi12)).child(div().text_color(t.dim).child(`${items.length}`)),
           ...items.map((x) => this.pull(x, wide, t)),
         ]));
     return v_flex().id("pull-requests-view").size_full().min_h(0).bg(t.background).text_color(t.foreground).track_focus(this.handle)
