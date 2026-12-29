@@ -58,11 +58,11 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 
 - The button needs Software Factory and the Phoenix it installs: `scripts/sf-phoenix` in the factory folder and `venv/sf-pins` in Phoenix's folder (`$SF_PHOENIX_DIR`, else `~/.local/share/sf-phoenix`). Without both there is no button. Install Phoenix once with `scripts/sf-phoenix start`.
 - The factory folder is the `root` prop of the `run` block in the layout, else `$SF_ROOT`, else `~/Desktop/software-factory`, always on the computer the Herdr window runs on. Unlike the Run panel, it never takes the folder from an agent.
-- A click starts Phoenix if needed, waits until its page answers, then opens the address `sf-phoenix status` gives. Right-click a running Phoenix for **Stop Phoenix**.
+- A click starts Phoenix if needed, waits until its page answers, then opens the address `sf-phoenix` gives. Right-click a running Phoenix for **Stop Phoenix**.
 - The dot is blue while it starts, green while its page answers, red when a start or stop failed; hover for the reason. No dot means it is stopped or does not answer.
-- It checks every 15 seconds, so a start or stop in a terminal shows up by itself. Phoenix keeps running after Herdr closes.
+- It checks every 15 seconds, so a start or stop in a terminal shows up by itself. While `sf-phoenix status` hangs or fails, the green dot follows the page itself. Phoenix keeps running after Herdr closes.
 - In a narrow window the button shows its icon only, like its neighbours, and it is the first of them to go.
-- It runs `sh` and `curl`.
+- It runs `sh` and `curl`, and `timeout` where it is installed, so a hanging `status` leaves no processes behind.
 
 ## Tickets
 

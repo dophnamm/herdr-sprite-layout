@@ -15,9 +15,13 @@ const TEXT = {
 const script = (action) => exec("sh", [SCRIPT(), action, findNode(layout(), "run")?.content?.props?.root ?? ""],
   { timeout: action === "start" ? 600000 : 60000 });
 
+const failure = (r, action) => new Error(r.stderr.trim().split("\n").at(-1) || `sf-phoenix ${action}: exit ${r.code}`);
+const address = (r) => r.stdout.match(/ at (http:\/\/127\.0\.0\.1:\d+) \(pid /)?.[1];
+
 async function must(action) {
   const r = await script(action);
-  if (r.code !== 0 && r.code !== ABSENT) throw new Error(r.stderr.trim().split("\n").at(-1) || `sf-phoenix ${action}: exit ${r.code}`);
+  if (r.code !== 0 && r.code !== ABSENT) throw failure(r, action);
+  return r;
 }
 
 async function answers(url) {
@@ -28,7 +32,8 @@ async function answers(url) {
 async function look() {
   const r = await script("status");
   if (r.code === ABSENT) return null;
-  const url = r.code === 0 ? r.stdout.match(/^running at (http:\/\/127\.0\.0\.1:\d+) /m)?.[1] : undefined;
+  if (r.code !== 0 && r.stdout.trim() !== "not running") throw failure(r, "status");
+  const url = address(r);
   return { runs: r.code === 0, url, up: Boolean(url) && await answers(url) };
 }
 
@@ -36,7 +41,7 @@ const pause = (cx, ms) => new Promise((done) => cx.timer.after(ms, done));
 
 export class Phoenix {
   constructor() {
-    Object.assign(this, { state: null, runs: false, reason: "", turn: 0, busy: false, looking: false });
+    Object.assign(this, { state: null, runs: false, url: undefined, reason: "", turn: 0, busy: false, looking: false });
   }
 
   get text() {
@@ -53,14 +58,25 @@ export class Phoenix {
     cx.notify();
   }
 
+  async probe(cx) {
+    const { turn, runs, url } = this;
+    const up = Boolean(runs && url) && await answers(url).catch(() => false);
+    if (turn !== this.turn || runs !== this.runs || url !== this.url) return;
+    if (up) this.show(cx, "up", true);
+    else if (!this.state || this.state === "up") this.show(cx, "silent", runs);
+  }
+
   check(cx) {
-    if (checking() || this.busy || this.looking) return;
+    if (checking() || this.busy) return;
+    if (this.looking) return void cx.spawn((cx) => this.probe(cx));
     this.looking = true;
     const turn = this.turn;
     cx.spawn(async (cx) => {
       const found = await look().catch(() => undefined);
       this.looking = false;
-      if (turn !== this.turn || found === undefined) return;
+      if (turn !== this.turn) return;
+      if (found === undefined) return this.probe(cx);
+      this.url = found?.url;
       if (!found) this.show(cx, null);
       else if (found.up) this.show(cx, "up", true);
       else if (this.state === "failed") this.show(cx, "failed", found.runs, this.reason);
@@ -72,12 +88,12 @@ export class Phoenix {
     if (this.busy) return;
     this.busy = true;
     this.turn++;
+    const runs = this.runs;
     cx.spawn(async (cx) => {
       try {
         await work(cx);
       } catch (e) {
-        const found = await look().catch(() => null);
-        this.show(cx, "failed", Boolean(found?.runs), String(e.message ?? e));
+        this.show(cx, "failed", runs, String(e.message ?? e));
       }
       this.busy = false;
     });
@@ -85,15 +101,12 @@ export class Phoenix {
 
   open(cx) {
     this.act(cx, async (cx) => {
-      if (this.state === "up") {
-        const found = await look();
-        if (found?.up) return cx.open_url(found.url);
-      }
+      if (this.state === "up" && await answers(this.url)) return cx.open_url(this.url);
       this.show(cx, "starting");
-      await must("start");
+      this.url = address(await must("start"));
       const end = Date.now() + UI_WAIT;
       for (;;) {
-        const found = await look();
+        const found = this.url ? { runs: true, url: this.url, up: await answers(this.url) } : await look();
         if (!found) return this.show(cx, null);
         if (found.up) {
           this.show(cx, "up", true);
