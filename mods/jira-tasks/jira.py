@@ -77,7 +77,7 @@ def name(value, key="name"):
 def tickets():
     out, token = [], None
     for _ in range(5):
-        params = {"jql": JQL, "fields": "summary,status,priority,updated,created", "maxResults": 100}
+        params = {"jql": JQL, "fields": "summary,status,priority,issuetype,updated,created", "maxResults": 100}
         if token:
             params["nextPageToken"] = token
         page = get("search/jql", params)
@@ -86,6 +86,7 @@ def tickets():
             out.append({
                 "key": i["key"], "title": f.get("summary") or "", "status": name(f.get("status")),
                 "category": name((f.get("status") or {}).get("statusCategory"), "key"), "priority": name(f.get("priority")),
+                "type": name(f.get("issuetype")), "level": (f.get("issuetype") or {}).get("hierarchyLevel") or 0,
                 "updated": when(f.get("updated")), "created": when(f.get("created")),
             })
         token = page.get("nextPageToken")

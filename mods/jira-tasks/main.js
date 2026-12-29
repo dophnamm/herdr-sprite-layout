@@ -70,6 +70,11 @@ const PRIORITY = { blocker: "ansi9", highest: "ansi9", critical: "ansi9", major:
 const priorityTone = (t, name) => t[PRIORITY[String(name ?? "").trim().toLowerCase()]] ?? t.muted;
 const STATUS = [[/block|hold|reject/i, "ansi9"], [/progress/i, "ansi12"], [/review/i, "ansi13"], [/test|\bqa\b/i, "ansi14"], [/approved|ready/i, "ansi10"]];
 const statusTone = (t, name, category) => t[STATUS.find(([re]) => re.test(name))?.[1]] ?? (category === "indeterminate" ? t.ansi12 : t.muted);
+// Types keep their Jira names. The level (1 epic, -1 sub-task) tells the kind when a site renamed them.
+const KINDS = { epic: "ansi13", story: "ansi10", bug: "ansi9", subtask: "ansi14", task: "ansi12" };
+const kindOf = (x) => x.level > 0 || /epic/i.test(x.type) ? "epic" : x.level < 0 ? "subtask" : /story/i.test(x.type) ? "story" : /bug|defect/i.test(x.type) ? "bug" : "task";
+const typeTone = (t, x) => t[KINDS[kindOf(x)]] ?? t.muted;
+const typeIcon = (t, x) => svg(`mods/jira-tasks/type-${kindOf(x)}.svg`).size(14).flex_none().text_color(typeTone(t, x));
 const pip = (t, state) => div().size(6).flex_none().rounded(3).bg(tone(t, state));
 
 // Statuses keep their Jira names. Work under way comes first, then what has not started.
@@ -139,7 +144,7 @@ export default class Tickets extends View {
 
   found() {
     const q = this.query.trim().toLowerCase();
-    return groups((shared(DATA)?.tasks ?? []).filter((x) => `${x.key} ${x.title}`.toLowerCase().includes(q)));
+    return groups((shared(DATA)?.tasks ?? []).filter((x) => `${x.key} ${x.title} ${x.type ?? ""}`.toLowerCase().includes(q)));
   }
 
   toggle(task, cx) {
@@ -193,9 +198,9 @@ export default class Tickets extends View {
       .hover((s) => main ? s.opacity(0.88) : s.bg(t.hover)).on_click(action).child(label);
   }
 
-  badge(label, color) {
+  badge(label, color, icon) {
     return h_flex().h(20).px(8).gap(6).flex_none().items_center().rounded(5).bg(`${color}22`).text_color(color)
-      .child(div().size(6).flex_none().rounded(3).bg(color)).child(label);
+      .child(icon ?? div().size(6).flex_none().rounded(3).bg(color)).child(label);
   }
 
   goTo(space) { leave(); run("space.select", { id: space.id }); }
@@ -225,20 +230,24 @@ export default class Tickets extends View {
     run("tab.new", { name: "Jira setup", argv: ["python3", SCRIPT(), "setup"] });
   }
 
-  // Column widths shared by the titles and the rows; a narrow list keeps the key, title and dot.
+  // Column widths shared by the titles and the rows; a narrow list keeps the type icon, key, title and dot.
+  // The type's name (cells[5]) needs more room than the other columns, so it is null until there is some.
   row(t, wide, cells, el) {
     return el.px(8).gap(14).items_center()
-      .child(div().w(92).flex_none().truncate().child(cells[0])).child(div().flex_1().min_w(0).truncate().child(cells[1]))
+      .child(h_flex().w(114).flex_none().gap(8).items_center().child(div().w(14).flex_none().children(cells[6] ? [cells[6]] : [])).child(div().flex_1().min_w(0).truncate().child(cells[0])))
+      .when(cells[5] != null, (r) => r.child(div().w(66).flex_none().truncate().child(cells[5]))).child(div().flex_1().min_w(0).truncate().child(cells[1]))
       .child(h_flex().w(wide ? 170 : 8).flex_none().gap(7).items_center().children(wide ? cells[2] : cells[2].slice(0, 1)))
       .when(wide, (r) => r.child(div().w(66).flex_none().truncate().child(cells[3])).child(div().w(62).flex_none().text_right().child(cells[4])));
   }
 
-  task(x, wide, list, t) {
+  task(x, wide, typed, list, t) {
     const link = linkOf(x.key, list), on = this.open === x.key;
     const run = link?.state ? [pip(t, link.state), div().min_w(0).truncate().text_color(tone(t, link.state)).child(link.text)] : [];
     return this.row(t, wide, [
       div().text_color(t.muted).child(x.key), div().text_size(12.5).truncate().text_color(t.foreground).child(x.title), run,
       div().text_color(priorityTone(t, x.priority)).child(x.priority), ago(x.updated),
+      typed ? div().text_color(typeTone(t, x)).child(x.type ?? "") : null,
+      x.type ? div().id(`task-type-${x.key}`).tooltip(x.type).child(typeIcon(t, x)) : null,
     ], h_flex().id(`task-${x.key}`).h(32).flex_none().rounded(7).cursor_pointer().text_size(11.5).text_color(t.muted)
       .border_1().border_color(this.at === x.key && !on ? t.border : on ? t.selected : t.background)
       .when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover)))
@@ -258,7 +267,9 @@ export default class Tickets extends View {
           .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.open = null; cx.notify(); }).child(svg("mods/pane/close.svg").size(13))))
       .child(v_flex().id(`task-body-${x.key}`).flex_1().min_h(0).overflow_y_scrollbar().px(18).pb(18).gap(8)
         .child(div().text_size(16).child(x.title))
-        .child(h_flex().flex_wrap().gap(8).items_center().text_size(11.5).child(this.badge(x.status, statusTone(t, x.status, x.category)))
+        .child(h_flex().flex_wrap().gap(8).items_center().text_size(11.5)
+          .when(Boolean(x.type), (el) => el.child(this.badge(x.type, typeTone(t, x), typeIcon(t, x))))
+          .child(this.badge(x.status, statusTone(t, x.status, x.category)))
           .when(Boolean(x.priority), (el) => el.child(this.badge(x.priority, priorityTone(t, x.priority)))))
         .child(h_flex().flex_wrap().gap(16).child(fact("Updated", ago(x.updated))).child(fact("Created", day(x.created)))
           .when(Boolean(d?.reporter), (el) => el.child(fact("Reporter", d.reporter))))
@@ -313,7 +324,7 @@ export default class Tickets extends View {
   renderView(t) {
     const data = shared(DATA) ?? {}, tasks = data.tasks, list = links();
     const width = (this.width ?? 1100) / settings().zoom, shown = tasks?.find((x) => x.key === this.open);
-    const cover = shown && width < 760, side = shown && !cover, panel = this.panelWidth(width), wide = width - (side ? panel : 0) >= 720;
+    const cover = shown && width < 760, side = shown && !cover, panel = this.panelWidth(width), room = width - (side ? panel : 0), wide = room >= 720, typed = room >= 840;
     if (!side) this.drag = null;
     const trouble = data.error && { offline: "Jira unreachable", auth: "Jira refused the token" }[data.error] || data.text;
     const fresh = trouble && data.error ? `${trouble}${data.at ? `, list from ${ago(data.at)}` : ""}` : data.at ? `Updated ${ago(data.at)}` : "";
@@ -323,12 +334,12 @@ export default class Tickets extends View {
       : data.error === "auth" && !tasks ? this.note(t, "Jira refused the token", "It may have expired. Set it up again with a new one.", setup)
       : !tasks ? this.note(t, data.error ? "Cannot read Jira" : "Loading tickets…", data.text ?? "")
       : !tasks.length ? this.note(t, "No open tickets", "Tickets assigned to you in Jira show up here.")
-      : !found.length ? this.note(t, `Nothing matches "${this.query.trim()}"`, "Search looks at ticket keys and titles.")
+      : !found.length ? this.note(t, `Nothing matches "${this.query.trim()}"`, "Search looks at ticket keys, titles and types.")
       : v_flex().id("tasks-list").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll).px(10).pb(16)
-        .child(this.row(t, wide, ["Ticket", "Title", wide ? ["Run"] : [], "Priority", "Updated"], h_flex().h(24).flex_none().text_size(11.5).text_color(t.dim)))
+        .child(this.row(t, wide, ["Ticket", "Title", wide ? ["Run"] : [], "Priority", "Updated", typed ? "Type" : null], h_flex().h(24).flex_none().text_size(11.5).text_color(t.dim)))
         .children(found.flatMap(([status, items]) => [
           h_flex().px(8).pt(14).pb(5).gap(8).flex_none().text_size(11.5).items_center().child(this.badge(status, statusTone(t, status, items[0].category))).child(div().text_color(t.dim).child(`${items.length}`)),
-          ...items.map((x) => this.task(x, wide, list, t)),
+          ...items.map((x) => this.task(x, wide, typed, list, t)),
         ]));
     return h_flex().id("tasks-view").size_full().min_h(0).items_start().bg(t.background).text_color(t.foreground).track_focus(this.handle)
       .on_key_down((e, cx) => this.key(e, cx)).on_size_change(({ width }, cx) => { if (width !== this.width) { this.width = width; cx.notify(); } })
