@@ -10,7 +10,7 @@ Personal Herdr layout. It keeps the look of Herdr's own `main` layout (Herdr 0.1
 - The Files panel shows VS Code's Helium folder and file icons, and opens Markdown files as formatted text. **Source** at the top right switches to the raw text.
 - The right panel has a **History** tab (past Claude / Codex sessions, with Resume), drawn flat like Files and Changes.
 - The right panel has a **Run** tab: the Software Factory (`/sf:run`) run of the space you're on, drawn as a graph from request to pull request. Parts that ran side by side get their own lane, and a failed check leads to its fix round in red. Click a step for its criteria, its terminal and its report.
-- **Tickets**, above Spaces, lists the open Jira tickets assigned to you in the main area, by status, with what the run in the space of the same name is doing. A red dot means one of those runs needs you. Click a ticket for its description and comments; a space, tab or agent brings the terminals back.
+- **Tickets**, above Spaces, lists the open Jira tickets assigned to you in the main area, by status, with their type (Epic, Story, Task, Bug, Sub-task) and what the run in the space of the same name is doing. A red dot means one of those runs needs you. Click a ticket for its description and comments; a space, tab or agent brings the terminals back.
 - **Pull Requests**, below Tickets, lists the open GitHub pull requests you opened, by repository, with the review decision and CI state. Click one to open it in the browser.
 - The sidebar is barer: no "Search or run" field (the palette keeps its shortcut), no footer with the machine picker and Settings button (Settings is `cmd-,`), and no agent count next to **Agents**.
 
@@ -57,6 +57,7 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 
 - Open Tickets and press **Set up Jira**, or run `python3 ~/.config/herdr-app/mods/jira-tasks/jira.py setup`. It asks for the address (Jira Cloud), your email and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) (plain **Create API token**, not the one with scopes), tries them, then saves them in `~/.config/herdr-jira/netrc`, readable by you only. Delete that file to sign out.
 - It only sends GET requests, from the computer the Herdr window runs on, every 5 minutes and when you open Tickets or click the time beside its title. The last list is kept in Herdr's `shared.json`, so it still shows when Jira is unreachable.
+- Each ticket has an icon for its type; hover it for the name. A list with enough room also has a Type column. Search looks at keys, titles and types, so `story` or `epic` narrows the list.
 - A ticket belongs to the space whose name holds its key.
 - Keys: up and down, enter to open or close a ticket, escape to go back.
 - Never commit the sign-in file or real tickets here.
