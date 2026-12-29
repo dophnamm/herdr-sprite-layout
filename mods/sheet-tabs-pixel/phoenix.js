@@ -29,13 +29,14 @@ async function answers(url) {
   return r.stdout.startsWith("2");
 }
 
-async function look() {
-  const r = await script("status");
+async function read(r) {
   if (r.code === ABSENT) return null;
   if (r.code !== 0 && r.stdout.trim() !== "not running") throw failure(r, "status");
   const url = address(r);
   return { runs: r.code === 0, url, up: Boolean(url) && await answers(url) };
 }
+
+const look = async () => read(await script("status"));
 
 const pause = (cx, ms) => new Promise((done) => cx.timer.after(ms, done));
 
@@ -58,12 +59,12 @@ export class Phoenix {
     cx.notify();
   }
 
-  async probe(cx) {
+  async probe(cx, installed = false) {
     const { turn, runs, url } = this;
     const up = Boolean(runs && url) && await answers(url).catch(() => false);
     if (turn !== this.turn || runs !== this.runs || url !== this.url) return;
     if (up) this.show(cx, "up", true);
-    else if (!this.state || this.state === "up") this.show(cx, "silent", runs);
+    else if (this.state === "up" || (installed && !this.state)) this.show(cx, "silent", runs);
   }
 
   check(cx) {
@@ -72,10 +73,11 @@ export class Phoenix {
     this.looking = true;
     const turn = this.turn;
     cx.spawn(async (cx) => {
-      const found = await look().catch(() => undefined);
+      const status = await script("status").catch(() => undefined);
+      const found = status && await read(status).catch(() => undefined);
       this.looking = false;
       if (turn !== this.turn) return;
-      if (found === undefined) return this.probe(cx);
+      if (found === undefined) return this.probe(cx, Boolean(status));
       this.url = found?.url;
       if (!found) this.show(cx, null);
       else if (found.up) this.show(cx, "up", true);
