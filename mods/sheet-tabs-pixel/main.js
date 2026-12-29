@@ -1,6 +1,7 @@
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, terminals, focused, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
+import { Phoenix } from "./phoenix.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar, openView, leaveView } from "./sidebar.js";
 
 // A working Claude cycles the glyphs Claude Code shows while it works, in Claude's orange, in a
@@ -11,6 +12,8 @@ const CLAUDE_FRAMES = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "�
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 const TAB_HEIGHT = 35;
+const PHOENIX_POLL = 15000;
+const PHOENIX_STOP = "phoenix.stop";
 const VIEWS = { tasks: { name: "Tickets", mod: "jira-tasks", icon: "tasks" }, "pull-requests": { name: "Pull Requests", mod: "pull-requests", icon: "pull-requests" } };
 
 // A tab Herdr named (unnamed, or after its program) follows its agent's live
@@ -62,12 +65,22 @@ export default class Tabs extends View {
       this.menu.focus.focus();
       return;
     }
+    if (props()?.phoenix) {
+      this.stopMenu = cx.focus_handle();
+      this.stopMenu.focus();
+      return;
+    }
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
     this.shown = [];
     this.widths = new Map();
     this.edges = { left: [], right: [] };
+    this.stopAsked = Date.now();
+    this.phoenix = new Phoenix();
+    if (checking()) return;
+    this.phoenix.check(cx);
+    cx.timer.every(PHOENIX_POLL, cx => { if (window()?.visible !== false) this.phoenix.check(cx); });
   }
 
   // The scroll position only settles after layout: look once things have moved.
@@ -221,9 +234,29 @@ export default class Tabs extends View {
       }));
   }
 
+  renderStop(t) {
+    const close = () => closeOverlay(props().overlay);
+    const stop = () => { setShared(PHOENIX_STOP, Date.now()); close(); };
+    return v_flex().id("phoenix-menu").track_focus(this.stopMenu).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
+      .on_key_down((e, cx) => {
+        if (e.key === "escape") close();
+        else if (e.key === "enter") stop();
+        else return;
+        cx.stop_propagation();
+      })
+      .child(h_flex().id("phoenix-stop").h(31).px(8).rounded(7).items_center().flex_none()
+        .text_color(t.foreground).bg(t.selected).hover(s => s.bg(t.hover)).cursor_pointer()
+        .on_click(stop).child("Stop Phoenix"));
+  }
+
   render(cx) {
     const t = theme();
     if (this.menu) return this.renderMenu(t);
+    if (this.stopMenu) return this.renderStop(t);
+    if (shared(PHOENIX_STOP) > this.stopAsked) {
+      this.stopAsked = shared(PHOENIX_STOP);
+      cx.timer.after(0, cx => this.phoenix.stop(cx));
+    }
     const space = spaces().find(p => p.active);
     const allPanes = panes();
     // Shortcuts and commands can show another space, tab or pane too: Tickets or Pull Requests gives way to it.
@@ -264,12 +297,14 @@ export default class Tabs extends View {
     const right = compact ? 4 : 12;
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
+    const phoenix = this.phoenix.state ? this.phoenix : null;
     // Keep room for the active tab before giving any of it to the panels.
-    const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0) + (enabled.includes("history") ? 82 : 0) + (enabled.includes("run") ? 72 : 0);
+    const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0) + (enabled.includes("history") ? 82 : 0) + (enabled.includes("run") ? 72 : 0) + (phoenix ? 102 : 0);
     const iconWidths = enabled.length * 32;
     const panelLabels = tabRoom >= 110 + panelWidths;
     const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
-    const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
+    const phoenixShown = Boolean(phoenix) && (panelLabels || tabRoom >= 142 + iconWidths);
+    const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths + (phoenixShown ? 32 : 0) : 0);
     const narrowTab = tabWidth < 145;
 
     const stop = (_e, cx) => cx.stop_propagation();
@@ -349,15 +384,22 @@ export default class Tabs extends View {
       .child(globalThis.window.paint_path(rect, Background.linear_gradient(side === "left" ? 270 : 90, `${t.chrome}00`, t.chrome)).absolute().top(0).left(0).size_full());
     const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
     this.syncPanel(space, panel, body, enabled, cx);
+    const headerButton = (id, label, icon, pip, on, name, tip, action) => h_flex().id(`panel-${id}`).h(28).px(9).gap(6).flex_none().items_center().rounded(7)
+      .accessibility_label(name).when(Boolean(tip), el => el.tooltip(tip))
+      .text_size(12.5).when(on, el => el.bg(t.selected)).text_color(on ? t.foreground : t.muted)
+      .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
+      .on_click(action).child(svg(icon).size(14)).when(panelLabels, el => el.child(label))
+      .when(Boolean(pip), el => el.child(div().size(6).flex_none().rounded(3).bg(pip)));
     const panelButton = (id, label, icon, pip) => {
-      const on = panel && !panel.hidden && body?.active === id;
-      return h_flex().id(`panel-${id}`).h(28).px(9).gap(6).flex_none().items_center().rounded(7)
-        .accessibility_label(label).when(!panelLabels, el => el.tooltip(label))
-        .text_size(12.5).when(on, el => el.bg(t.selected)).text_color(on ? t.foreground : t.muted)
-        .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
-        .on_click((_e, cx) => this.choosePanel(space, on ? null : id, cx)).child(svg(icon).size(14)).when(panelLabels, el => el.child(label))
-        .when(Boolean(pip), el => el.child(div().size(6).flex_none().rounded(3).bg(pip)));
+      const on = Boolean(panel && !panel.hidden && body?.active === id);
+      return headerButton(id, label, icon, pip, on, label, !panelLabels && label, (_e, cx) => this.choosePanel(space, on ? null : id, cx));
     };
+    const phoenixButton = () => headerButton("phoenix", "Phoenix", "mods/sheet-tabs-pixel/phoenix.svg", phoenix.dot(t), false,
+      phoenix.text, phoenix.text, (_e, cx) => phoenix.open(cx))
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        if (phoenix.runs) openOverlay({ mod: "sheet-tabs-pixel", kind: "popup", width: 160, height: 41, props: { phoenix: true } });
+      });
     // Live agents of a run speak for themselves; between agents the Run panel's last word stands.
     const spaceTerminals = new Set(allPanes.filter(p => space?.tabs.some(tab => tab.id === p.tab)).map(p => p.terminal).filter(Boolean));
     const runMachine = space?.machine ? `${space.machine}/` : "";
@@ -401,6 +443,7 @@ export default class Tabs extends View {
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
         .when(panelIcons && enabled.includes("history"), el => el.child(panelButton("history", "History", "mods/history-tools/history.svg")))
         .when(panelIcons && enabled.includes("run"), el => el.child(panelButton("run", "Run", "mods/run-graph/run.svg", runPip)))
+        .when(phoenixShown, el => el.child(phoenixButton()))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
           .child(button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, captionSize))

@@ -7,6 +7,7 @@ Personal Herdr layout. It keeps the look of Herdr's own `main` layout (Herdr 0.1
 - In the Agents list, an agent shown with its helpers sits on one card in the main area's color, so the team reads as one group. The row you're on stays highlighted.
 - A working Claude shows Claude Code's own orange glyph cycle (`·` `✢` `✳` `✶` `✻` `✽`) instead of the yellow ring spinner, in the Agents list, on its tab and at the right of its pane header. In the Agents list, a Claude helper under its agent shows the pixel Claude asterisk instead of the crab.
 - The tab bar always shows **Files**, **Changes**, **History** and **Run** buttons on the right. Run carries a dot: blue while the run works, red when it needs you, green when it is done.
+- With Software Factory's Phoenix installed, a **Phoenix** button follows Run. One click starts Phoenix if it is stopped and opens it in the browser. See [Phoenix](#phoenix).
 - The Files panel shows VS Code's Helium folder and file icons, and opens Markdown files as formatted text. **Source** at the top right switches to the raw text.
 - The right panel has a **History** tab (past Claude / Codex sessions, with Resume), drawn flat like Files and Changes.
 - The right panel has a **Run** tab: the Software Factory (`/sf:run`) run of the space you're on, drawn as a graph from request to pull request. Parts that ran side by side get their own lane, and a failed check leads to its fix round in red. Click a step for its criteria, its terminal and its report.
@@ -22,7 +23,7 @@ The layout uses the `vscode-dark-plus` theme from `themes/`.
 | --- | --- |
 | `layouts/main-sprites.json` | Herdr `main` 0.1.21, cloned. The `sidebar-top`, `spaces` and `agents` blocks use `sheet-side-pixel`, the `sidebar-footer` block is removed, the `tabs` block uses `sheet-tabs-pixel`, the main block's pane header uses `sheet-pane-pixel`, the `files` block uses `files-pixel`, the `panel-body` stack adds `history` and `run`, `sidebar-tasks` and `sidebar-pull-requests` sit above the lists with their views in the `sheet-body` stack, and the root sets `theme: vscode-dark-plus`. |
 | `mods/sheet-side-pixel/` | Herdr's `sheet-side` mod (0.1.21) with sprites in place of the space color dot, in the open list and the folded rail. Sprites are kept per space in shared `space.sprites`. |
-| `mods/sheet-tabs-pixel/` | Herdr's `sheet-tabs` mod (0.1.21) with History and Run buttons, and Files / Changes / History / Run shown whenever the layout has those panels. |
+| `mods/sheet-tabs-pixel/` | Herdr's `sheet-tabs` mod (0.1.21) with History and Run buttons, Files / Changes / History / Run shown whenever the layout has those panels, and the Phoenix button (`phoenix.js`, `phoenix.sh`). |
 | `mods/sheet-pane-pixel/` | Herdr's `sheet-pane` mod (0.1.21), the pane header, with Claude Code's glyph cycle for a working Claude. |
 | `mods/files-pixel/` | Herdr's `files` mod (0.1.21) with Helium icons (`icons.js` maps names and extensions to `icons/`) and a Markdown preview. |
 | `mods/history-tools/` | History panel. With `props: { bare: true }` it draws flat, like Herdr's Files panel. Needs `python3`. |
@@ -53,6 +54,16 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 - After Herdr restarts, the dot follows live agents at once; the rest (stopped, waiting for CI, done) may be missing or old until you open Run once.
 - It reads again when an agent starts, stops or changes state, and every 10 seconds while shown (every minute while hidden). Pull requests are read at most once a minute.
 
+## Phoenix
+
+- The button needs Software Factory and the Phoenix it installs: `scripts/sf-phoenix` in the factory folder and `venv/sf-pins` in Phoenix's folder (`$SF_PHOENIX_DIR`, else `~/.local/share/sf-phoenix`). Without both there is no button. Install Phoenix once with `scripts/sf-phoenix start`.
+- The factory folder is the `root` prop of the `run` block in the layout, else `$SF_ROOT`, else `~/Desktop/software-factory`, always on the computer the Herdr window runs on. Unlike the Run panel, it never takes the folder from an agent.
+- A click starts Phoenix if needed, waits until its page answers, then opens the address `sf-phoenix` gives. Right-click a running Phoenix for **Stop Phoenix**.
+- The dot is blue while it starts, green while its page answers, red when a start or stop failed; hover for the reason. No dot means it is stopped or does not answer.
+- It checks every 15 seconds, so a start or stop in a terminal shows up by itself. While `sf-phoenix status` hangs or fails, the green dot follows the page itself. Phoenix keeps running after Herdr closes.
+- In a narrow window the button shows its icon only, like its neighbours, and it is the first of them to go.
+- It runs `sh` and `curl`, and `timeout` where it is installed, so a hanging `status` leaves no processes behind.
+
 ## Tickets
 
 - Open Tickets and press **Set up Jira**, or run `python3 ~/.config/herdr-app/mods/jira-tasks/jira.py setup`. It asks for the address (Jira Cloud), your email and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) (plain **Create API token**, not the one with scopes), tries them, then saves them in `~/.config/herdr-jira/netrc`, readable by you only. Delete that file to sign out.
@@ -80,7 +91,7 @@ Run `./install.sh` again after pulling changes. It replaces only the folders and
 - `sheet-side-pixel/agents.js`: in `rows()`, an agent shown with its helpers is wrapped in one `agent-team-…` card in the main area's color, and `subRow()` gives Claude helpers `claude-asterisk.svg` and draws its connector lines like `terminalRows()` in `spaces.js`. `mark()` takes the program and cycles `CLAUDE_FRAMES` for a working Claude.
 - `sheet-side-pixel/main.js`: no `search()` and no search row in `top()` and `spaceList()`, no count in `agentsTitle()`, no `footer()` and no `"foot"` case. `menus.js` keeps the shipped `machines()` menu, which nothing opens any more.
 - `layouts/main-sprites.json`, when you re-clone the layout: the `sidebar-top` and `agents` blocks' mod and the removed `sidebar-footer` block.
-- `sheet-tabs-pixel/main.js`: the `enabled` list, the panel widths, the History and Run buttons, the Run dot (`runPip`), `CLAUDE_FRAMES` in place of the spinner for a working Claude, and `sheet-tabs-pixel` in the foot SVG paths and the hidden-tabs popup.
+- `sheet-tabs-pixel/main.js`: the `enabled` list, the panel widths, the History and Run buttons, the Run dot (`runPip`), the Phoenix button and its popup (`phoenix.js`, `phoenix.sh` and `phoenix.svg` go back into the new folder), `CLAUDE_FRAMES` in place of the spinner for a working Claude, and `sheet-tabs-pixel` in the foot SVG paths and the hidden-tabs popup.
 - Tickets and Pull Requests, in both clones: `openView()` / `leaveView()` in `sidebar.js`. `leaveView()` goes in the space, terminal and agent clicks of `sheet-side-pixel`; `sheet-tabs-pixel/main.js` shows the open view's tab (`VIEWS`) and watches the shown place at the top of `render()`. In the layout, the `sheet-body` stack holds `main`, `tasks` and `pull-requests`, and `sidebar-tasks` and `sidebar-pull-requests` sit under `sidebar-top`.
 - `sheet-pane-pixel/main.js` (cloned from Herdr 0.1.21's `sheet-pane`): `CLAUDE_FRAMES` in place of the spinner for a working Claude.
 - `files-pixel/main.js` (cloned from Herdr 0.1.21's `files`): `fileIcon()` / `folderIcon()` drawn with `image()` in `rows()`, `this.markdown` in `show()`, `follow()` for links, and the Source / Preview button and `TextView.markdown` in `render()`.
